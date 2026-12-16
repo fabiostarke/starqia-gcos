@@ -155,3 +155,13 @@ test('Descontos do empregado: VT limitado ao valor do VT; alimentação em % ou 
   perto(E.calcular(O.gerar(d)).valor('desc_va'), -20.61 * 87);
   assert.deepEqual(E.calcular(O.gerar(d)).problemas, []);
 });
+
+test('Adicional de IRPJ: Sim = 3,2% do faturamento; Não = zero', () => {
+  const d = exemplo('presumido');
+  let c = E.calcular(O.gerar(d));
+  perto(c.valor('irpj_adicional'), 0.032 * c.valor('fatura_sem_cbs_ibs'));
+  d.params.irpj_adicional_sim = 0;
+  c = E.calcular(O.gerar(d));
+  assert.equal(c.valor('irpj_adicional'), 0);
+  assert.deepEqual(c.problemas, []);
+});

@@ -338,7 +338,7 @@
   }
 
   // Margem de lucro e alíquota do DAS: preenchidas na aba 1 (saem de Parâmetros)
-  const NA_ABA_1 = ['pct_lucro', 'aliquota_informada'];
+  const NA_ABA_1 = ['pct_lucro', 'aliquota_informada', 'irpj_adicional_sim'];
   function precoTributo() {
     const d = atual(), simples = d.regime === 'simples';
     const dasTabela = (() => { const p = d.params; if (!simples) return NaN; const r = Number(p.rbt12) || 0; if (!r) return NaN;
@@ -347,11 +347,12 @@
       h('h2', null, 'Margem e tributo', h('small', { text: simples ? 'lucro e alíquota do Simples Nacional' : 'lucro do contrato' })),
       h('div', { class: 'grade g3' },
         rotulo('Margem de lucro (%)', campo('params.pct_lucro', 'pct')),
+        d.regime === 'presumido' ? rotulo('A empresa paga adicional de IRPJ?', escolha('params.irpj_adicional_sim', [['1', 'Sim'], ['0', 'Não']], { dataNum: '1' })) : null,
         simples ? rotulo('Alíquota efetiva do DAS (%)', campo('params.aliquota_informada', 'pctv', { placeholder: ok(dasTabela) ? 'tabela: ' + pct2(dasTabela) : '' })) : null,
         h('div', { class: 'campo' }, h('span', { class: 'rot', text: 'Lucro no mês' }), h('b', { class: 'valor-fixo', dataVal: 'lucro', text: moeda(val('lucro')) }))),
       h('p', { class: 'dica', text: simples
         ? 'Margem sobre o custo direto e os custos indiretos. DAS: informe a alíquota efetiva do último PGDAS-D; em branco, o sistema usa a tabela do Anexo pela receita dos últimos 12 meses (Parâmetros).'
-        : 'Margem sobre o custo direto e os custos indiretos. Os tributos do regime normal ficam em Parâmetros.' }));
+        : 'Margem sobre o custo direto e os custos indiretos.' + (d.regime === 'presumido' ? ' Adicional de IRPJ: 10% sobre o lucro presumido da empresa que passa de R$ 20 mil por mês (soma de todos os contratos); Sim = 3,2% sobre o faturamento.' : '') + ' Os demais tributos do regime normal ficam em Parâmetros.' }));
   }
 
   function abaDados() {
@@ -521,7 +522,7 @@
     const el = ev.target;
     const cam = el.dataset && el.dataset.k;
     if (cam && el.dataset.t === 'sel') {
-      escrever(cam, el.value === 'true' ? true : el.value === 'false' ? false : el.value);
+      escrever(cam, el.dataset.num ? Number(el.value) : el.value === 'true' ? true : el.value === 'false' ? false : el.value);
       tocar();
       if (el.dataset.redesenha) render(); else atualizarValores();
       return;

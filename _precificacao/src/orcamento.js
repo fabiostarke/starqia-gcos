@@ -72,6 +72,7 @@
     { g: 'Simples Nacional', reg: ['simples'], calc: true, nome: 'aliquota_simples', desc: 'Alíquota do DAS usada no preço', tipo: 'pct', formula: 'SE(aliquota_informada>0;aliquota_informada;(rbt12*aliq_nominal-parcela_deduzir)/rbt12)' },
 
     { g: 'Regime normal', reg: ['presumido', 'real'], nome: 'aliq_iss', desc: 'ISS do município', tipo: 'pct', padrao: 0.05, nota: 'Entre 2% e 5% (LC 116/2003).' },
+    { g: 'Regime normal', reg: ['presumido', 'real'], nome: 'irpj_adicional_sim', desc: 'A empresa paga adicional de IRPJ? (1 = sim, 0 = não)', tipo: 'int', padrao: 1, nota: 'Adicional de 10% sobre o lucro presumido da empresa acima de R$ 20 mil/mês (Lei 9.249/1995, art. 3º, § 1º).' },
     { g: 'Regime normal', reg: ['presumido', 'real'], calc: true, nome: 'lucro_real', desc: 'Lucro Real (1) ou Presumido (0)', tipo: 'int' },
 
     { g: 'Reforma Tributária (CBS e IBS)', nome: 'aliq_ref_cbs', desc: 'Alíquota de referência da CBS', tipo: 'pct', padrao: 0.088, nota: 'Estimativa (LC 214/2025). ' + CONFIRA },
@@ -296,7 +297,7 @@
         L('pis', 'A', 'PIS (até 2026)', '', 'SE(ano>=2027;0%;SE(lucro_real=1;1,65%;0,65%))', xd, PCT),
         L('cofins', 'B', 'COFINS (até 2026)', '', 'SE(ano>=2027;0%;SE(lucro_real=1;7,6%;3%))', xd, PCT),
         L('irpj', 'C', 'IRPJ (presumido 32% × 15%)', '', 'SE(lucro_real=1;0%;4,8%)', xd, PCT),
-        L('irpj_adicional', 'D', 'Adicional de IRPJ', '', 'SE(lucro_real=1;0%;3,2%)', xd, PCT),
+        L('irpj_adicional', 'D', 'Adicional de IRPJ', '', 'SE(lucro_real=1;0%;SE(irpj_adicional_sim=1;3,2%;0%))', xd, PCT),
         L('csll', 'E', 'CSLL (presumido 32% × 9%)', '', 'SE(lucro_real=1;0%;2,88%)', xd, PCT),
         L('iss', 'F', 'ISS', '', 'aliq_iss*fator_iss', xd, PCT),
       ];
