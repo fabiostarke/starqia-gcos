@@ -66,10 +66,11 @@ test('regime normal: CBS/IBS entram em 2027 e PIS/COFINS saem', () => {
   for (const reg of ['simples', 'presumido', 'real']) assert.deepEqual(E.calcular(O.gerar(exemplo(reg))).problemas, []);
 });
 
-test('orçamento novo, vazio, calcula sem erro', () => {
+test('orçamento novo, vazio, calcula sem erro e dá nota zero', () => {
   for (const reg of ['simples', 'presumido', 'real']) {
     const c = E.calcular(O.gerar(O.novo(reg)));
     assert.deepEqual(c.problemas, []);
+    assert.equal(c.valor('total_nota'), 0, reg + ': nota deveria ser zero sem nada preenchido');
   }
 });
 

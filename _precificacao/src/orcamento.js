@@ -278,7 +278,7 @@
       L('custos_indiretos', 'A', 'Custos indiretos', '', 'pct_indiretos', 'valor*custo_direto', PCT),
       L('custo_administrativo', 'B', 'Custo administrativo', '', 'pct_administrativo', 'valor*(custo_direto+custos_indiretos+lucro)', PCT),
       L('seguros', 'C', 'Seguros', '', 'pct_seguros', 'valor*custo_direto', PCT),
-      L('sindicato_patronal', 'D', 'Contribuição sindical patronal (anual ÷ 12 ÷ contratos)', '', 'contrib_patronal_anual', 'valor/12/contratos_ativos'),
+      L('sindicato_patronal', 'D', 'Contribuição sindical patronal (anual ÷ 12 ÷ contratos)', '', 'contrib_patronal_anual', 'SE(REMUNERACAO>0;valor/12/contratos_ativos;0)'),   // só com mão de obra no contrato
       L('lucro', 'E', 'Lucro', '', 'pct_lucro', 'valor*(custo_direto+custos_indiretos)', PCT),
     ];
     if (!simples) {
