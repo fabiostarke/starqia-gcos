@@ -114,11 +114,12 @@
           const cs = [...linhas.get(r).entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]).join('');
           return `<row r="${r}">${cs}</row>`;
         }).join('');
-        const cols = larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('');
+        const grupo = (extra && extra.grupo) || [];          // colunas recolhíveis (agrupamento de tópicos do Excel)
+        const cols = larguras.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"${grupo.includes(i + 1) ? ' outlineLevel="1"' : ''}/>`).join('');
         return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>
-<sheetFormatPr defaultRowHeight="13.5"/><cols>${cols}</cols><sheetData>${rows}</sheetData>
+<sheetPr>${grupo.length ? '<outlinePr summaryRight="0"/>' : ''}<pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"/></sheetViews>
+<sheetFormatPr defaultRowHeight="13.5"${grupo.length ? ' outlineLevelCol="1"' : ''}/><cols>${cols}</cols><sheetData>${rows}</sheetData>
 <pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.2" footer="0.2"/>
 <pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="${extra && extra.altura || 0}"/></worksheet>`;
       },
@@ -202,6 +203,58 @@
     };
     const stDe = f => (f === 'pct' ? ST.pct : f === 'moeda' ? ST.moeda : ST.num);
 
+    // memória de cálculo: a fórmula da linha escrita por extenso, com o valor de cada termo
+    const linhaPorNome = new Map(), paramPorNome = new Map(), blocoPorRef = new Map();
+    orc.blocos.forEach(b => { blocoPorRef.set(b.ref.toLowerCase(), b); b.linhas.forEach(l => linhaPorNome.set(l.nome.toLowerCase(), l)); });
+    orc.parametros.forEach(p => paramPorNome.set(p.nome.toLowerCase(), p));
+    const curto = t => String(t || '').split(' — ')[0].split(' (')[0].trim();
+    const fmtM = (v, f) => (f === 'num' && Number.isInteger(v) && Math.abs(v) < 10000 ? String(v) : E.fmt(v, f));   // anos e contagens sem ponto de milhar
+    const OPS = { '*': ' × ', '/': ' ÷ ', '+': ' + ', '-': ' − ', ';': '; ', '>=': ' ≥ ', '<=': ' ≤ ', '<>': ' ≠ ', '>': ' > ', '<': ' < ', '=': ' = ' };
+    const NOMES_FN = { MIN: 'MÍN', MAX: 'MÁX' };
+    function memoria(src, l, fmtRes, res) {
+      if (src == null || String(src).trim() === '' || simples(src) != null) return '';
+      let tk; try { tk = E.tokenizar(src); } catch (e) { return ''; }
+      if (tk.length === 2 && tk[0].k === 'n' && tk[1].v === '%') return '';   // percentual digitado
+      let out = '';
+      for (let i = 0; i < tk.length; i++) {
+        const t = tk[i], ant = tk[i - 1];
+        if (t.k === 'n') { out += fmtM(t.v, 'num'); continue; }
+        if (t.k === 'op') {
+          const unario = t.v === '-' && (!ant || (ant.k === 'op' && ant.v !== ')' && ant.v !== '%'));
+          out += unario ? '−' : (OPS[t.v] != null ? OPS[t.v] : t.v);
+          continue;
+        }
+        const prox = tk[i + 1];
+        if (prox && prox.k === 'op' && prox.v === '(') { const f = t.v.toUpperCase(); out += NOMES_FN[f] || f; continue; }
+        const nome = t.v.toLowerCase();
+        if (nome === 'qtd') { out += fmtM(calc.v('l:' + l.id + ':qtd'), 'num'); continue; }
+        if (nome === 'valor') { out += E.fmt(calc.v('l:' + l.id + ':valor'), l.fmtValor === 'pct' ? 'pct' : 'moeda'); continue; }
+        const [base, campo] = nome.split('.');
+        const v = calc.valor(nome);
+        if (paramPorNome.has(base)) {
+          const p = paramPorNome.get(base), f = p.formato === 'pct' ? 'pct' : p.formato === 'moeda' ? 'moeda' : 'num';
+          const rot = `${base.startsWith('dias_') && base !== 'dias_func' ? 'dias da escala ' : ''}${curto(p.desc)}`;
+          if (tk.length === 1) return `Parâmetro "${rot}" = ${fmtM(v, f)}`;
+          out += `${rot} [${fmtM(v, f)}]`;
+          continue;
+        }
+        if (linhaPorNome.has(base)) {
+          const ll = linhaPorNome.get(base);
+          const f = campo === 'qtd' ? 'num' : campo === 'valor' && ll.fmtValor === 'pct' ? 'pct' : 'moeda';
+          out += `${curto(ll.desc)}${campo === 'qtd' ? ' (qtde.)' : ''} [${E.fmt(v, f)}]`;
+          continue;
+        }
+        if (blocoPorRef.has(base)) {
+          const bb = blocoPorRef.get(base), soPct = bb.linhas.length && bb.linhas.every(x => x.fmtValor === 'pct');
+          const f = campo === 'qtd' ? 'num' : soPct && (campo === 'valor' || Math.abs(v) <= 1) ? 'pct' : 'moeda';
+          out += `${String(bb.titulo).split(' (')[0]} [${fmtM(v, f)}]`;
+          continue;
+        }
+        out += t.v;
+      }
+      return out + ' = ' + E.fmt(res, fmtRes);
+    }
+
     // aba Parâmetros
     for (const [p, rr] of paramsR) {
       fp.txt(null, rr, 1, p.desc, ST.normal);
@@ -215,6 +268,7 @@
       const rc = pb.cab;
       fo.txt(null, rc, 1, 'Cód.', ST.cab); fo.txt(null, rc, 2, b.titulo, ST.cab);
       fo.txt(null, rc, 3, b.colQtd || '', ST.cab); fo.txt(null, rc, 4, b.colValor || '', ST.cab); fo.txt(null, rc, 5, 'Total (R$)', ST.cab);
+      fo.txt(null, rc, 7, 'Memória de cálculo — ' + (b.colValor === '%' ? '%' : 'valor unitário'), ST.cab); fo.txt(null, rc, 8, 'Memória de cálculo — total', ST.cab);
       for (const [l, rr] of pb.linhas) {
         const fin = l.destaque;
         fo.txt(null, rr, 1, l.cod, fin ? ST.finTxt : ST.normal);
@@ -222,6 +276,12 @@
         celula(fo, rr, 3, l.qtd, calc.v('l:' + l.id + ':qtd'), fin ? ST.finTxt : ST.num, rr);
         celula(fo, rr, 4, l.valor, calc.v('l:' + l.id + ':valor'), fin ? ST.finTxt : (l.fmtValor === 'pct' ? ST.pct : ST.moeda), rr);
         celula(fo, rr, 5, l.formula, calc.v('l:' + l.id + ':r'), fin ? ST.finMoeda : ST.moeda, rr);
+        const mu = memoria(l.valor, l, l.fmtValor === 'pct' ? 'pct' : 'moeda', calc.v('l:' + l.id + ':valor'));
+        const tq = (() => { try { return E.tokenizar(l.qtd || ''); } catch (e) { return []; } })();
+        const mq = tq.some(t => t.k === 'op') ? memoria(l.qtd, l, 'num', calc.v('l:' + l.id + ':qtd')) : '';
+        const mt = (mq ? 'Qtde.: ' + mq + '  |  ' : '') + memoria(l.formula, l, 'moeda', calc.v('l:' + l.id + ':r'));
+        if (mu) fo.txt(null, rr, 7, mu, ST.cinza);
+        if (mt && !/^Qtde\.: .*\|  $/.test(mt)) fo.txt(null, rr, 8, mt, ST.cinza);
       }
       if (pb.total) {
         const somam = pb.linhas.filter(([l]) => l.soma !== false);
@@ -251,7 +311,7 @@
       { nome: 'xl/_rels/workbook.xml.rels', dados: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>` },
       { nome: 'xl/styles.xml', dados: ESTILOS },
-      { nome: 'xl/worksheets/sheet1.xml', dados: fo.xml([7, 58, 11, 15, 16], { altura: 0 }) },
+      { nome: 'xl/worksheets/sheet1.xml', dados: fo.xml([7, 58, 11, 15, 16, 2, 95, 60], { altura: 0, grupo: [7, 8] }) },
       { nome: 'xl/worksheets/sheet2.xml', dados: fp.xml([62, 16, 26]) },
     ];
     return info && info.cru ? arquivos : zip(arquivos);

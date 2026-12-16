@@ -225,3 +225,17 @@ test('Adicional noturno por horas (8 h × noites da escala) + DSR; HE intrajorna
   perto(c.valor('ben_o1_desc'), -5 * 11.6);
   assert.deepEqual(c.problemas, []);
 });
+
+test('Excel: memória de cálculo nas colunas G e H, agrupadas (recolhíveis) e fora da área de impressão', () => {
+  const d = exemplo('presumido');
+  d.cargos[0].he = { sim: true, pct: 0.5, horas: 10 };
+  const o = O.gerar(d), c = E.calcular(o);
+  const arq = X.gerar(o, c, { cabecalho: [], cru: true });
+  const s1 = arq.find(a => a.nome === 'xl/worksheets/sheet1.xml').dados;
+  assert.match(s1, /<col min="7" max="7"[^>]*outlineLevel="1"/);
+  assert.match(s1, /<col min="8" max="8"[^>]*outlineLevel="1"/);
+  assert.match(s1, /outlineLevelCol="1"/);
+  assert.match(s1, /Memória de cálculo/);
+  assert.match(s1, /Jornada para cálculo de horas extras \[192\] × \(1 \+ 50%\) × 10 = R\$/);
+  assert.match(arq.find(a => a.nome === 'xl/workbook.xml').dados, /\$A\$1:\$E\$/);
+});
