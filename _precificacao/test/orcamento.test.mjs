@@ -18,7 +18,7 @@ function exemplo(regime, ano) {
     { id: 'a', cargo: 'Porteiro', salario: 1681.71, qtd: 4, escala: '12x36', adic: { sim: true, pct: 0.3 }, he: { sim: true, pct: 0.5, horas: 10 }, outros: [{ nome: 'Gratificação', valor: 100 }] },
     { id: 'b', cargo: 'Folguista', salario: 1681.71, qtd: 1, escala: '5x2', adic: { sim: false, pct: 0 }, he: { sim: false, pct: 0, horas: 0 }, outros: [] },
   ];
-  Object.assign(d.beneficios, { vt: 4.2, cesta: 123.82, seguro: 15, plano: 0, agf: 13.67, ppr: 290.5, outros: [{ nome: 'Vale-refeição', valor: 200 }] });
+  Object.assign(d.beneficios, { vt: 4.2, va: 20.61, cesta: 123.82, seguro: 15, plano: 0, agf: 13.67, ppr: 290.5, outros: [{ nome: 'Vale-refeição', valor: 200 }] });
   d.insumos = [{ item: 'Uniforme', qtd: 5, valor: 300, per: 'anual' }, { item: 'Material de limpeza', qtd: 1, valor: 150, per: 'mensal' }];
   return d;
 }
@@ -39,6 +39,7 @@ test('Parte I: salário, adicional %, hora extra pela jornada e outros adicionai
 test('Parte II: VT = passagem × 2 × dias da escala (31 dias); PPR ÷ 12; por funcionário', () => {
   const c = E.calcular(O.gerar(exemplo('simples')));
   perto(c.valor('vale_transporte'), 4.2 * 2 * (4 * 16 + 1 * 23));
+  perto(c.valor('auxilio_alimentacao'), 20.61 * (4 * 16 + 1 * 23));   // valor diário × dias da escala
   perto(c.valor('cesta_basica'), 5 * 123.82);
   perto(c.valor('ppr'), 5 * 290.5 / 12);
   perto(c.valor('ben_o1'), 5 * 200);

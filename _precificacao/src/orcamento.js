@@ -3,7 +3,7 @@
  *
  * O usuário preenche só três partes:
  *   I   Mão de obra — cargo, salário bruto, quantidade, escala, adicional (%), hora extra (%), outros adicionais
- *   II  Benefícios — vale-transporte (passagem), cesta, seguro de vida, plano de saúde, AGF, PPR (anual), outros
+ *   II  Benefícios — vale-transporte (passagem), auxílio-alimentação (valor diário), cesta, seguro de vida, plano de saúde, AGF, PPR (anual), outros
  *   III Insumos — lista livre (mensal ou anual ÷ 12)
  * Encargos, custos indiretos, lucro e tributos são PARÂMETROS ocultos (não aparecem como parâmetros no orçamento).
  *
@@ -133,7 +133,7 @@
       regime,
       meta: { empresa: '', cliente: '', servico: '', local: '', data: agora.slice(0, 10), validadeDias: 30, observacoes: '' },
       cargos: [novoCargo()],
-      beneficios: { vt: 0, cesta: 0, seguro: 0, plano: 0, agf: 0, ppr: 0, outros: [] },
+      beneficios: { vt: 0, va: 0, cesta: 0, seguro: 0, plano: 0, agf: 0, ppr: 0, outros: [] },
       insumos: [],
       params: paramsPadrao(regime),
     };
@@ -150,7 +150,7 @@
       c.outros = Array.isArray(c.outros) ? c.outros : [];
       if (!ESCALAS.includes(c.escala)) c.escala = '12x36';
     });
-    d.beneficios = Object.assign({ vt: 0, cesta: 0, seguro: 0, plano: 0, agf: 0, ppr: 0, outros: [] }, d.beneficios || {});
+    d.beneficios = Object.assign({ vt: 0, va: 0, cesta: 0, seguro: 0, plano: 0, agf: 0, ppr: 0, outros: [] }, d.beneficios || {});
     d.beneficios.outros = Array.isArray(d.beneficios.outros) ? d.beneficios.outros : [];
     d.insumos = Array.isArray(d.insumos) ? d.insumos : [];
     d.params = Object.assign(paramsPadrao(d.regime), d.params || {});
@@ -216,14 +216,15 @@
     const b = d.beneficios;
     const ben = [
       L('vale_transporte', 'A', 'Vale-transporte (2 passagens × dias da escala)', '2*dias_func', n(b.vt), 'qtd*valor', { colQtdTxt: 'passagens' }),
-      L('cesta_basica', 'B', 'Cesta básica', 'funcionarios', n(b.cesta), 'qtd*valor'),
-      L('seguro_vida', 'C', 'Seguro de vida', 'funcionarios', n(b.seguro), 'qtd*valor'),
-      L('plano_saude', 'D', 'Plano de saúde', 'funcionarios', n(b.plano), 'qtd*valor'),
-      L('agf', 'E', 'AGF / benefício sindical', 'funcionarios', n(b.agf), 'qtd*valor'),
-      L('ppr', 'F', 'PPR (valor anual ÷ 12)', 'funcionarios', n(b.ppr) + '/12', 'qtd*valor'),
+      L('auxilio_alimentacao', 'B', 'Auxílio-alimentação (valor diário × dias da escala)', 'dias_func', n(b.va), 'qtd*valor', { colQtdTxt: 'dias' }),
+      L('cesta_basica', 'C', 'Cesta básica', 'funcionarios', n(b.cesta), 'qtd*valor'),
+      L('seguro_vida', 'D', 'Seguro de vida', 'funcionarios', n(b.seguro), 'qtd*valor'),
+      L('plano_saude', 'E', 'Plano de saúde', 'funcionarios', n(b.plano), 'qtd*valor'),
+      L('agf', 'F', 'AGF / benefício sindical', 'funcionarios', n(b.agf), 'qtd*valor'),
+      L('ppr', 'G', 'PPR (valor anual ÷ 12)', 'funcionarios', n(b.ppr) + '/12', 'qtd*valor'),
     ];
     b.outros.filter(o => rot(o.nome) || Number(o.valor)).forEach((o, j) => {
-      ben.push(L('ben_o' + (j + 1), letra(6 + j), rot(o.nome) || 'Outro benefício', 'funcionarios', n(o.valor), 'qtd*valor'));
+      ben.push(L('ben_o' + (j + 1), letra(7 + j), rot(o.nome) || 'Outro benefício', 'funcionarios', n(o.valor), 'qtd*valor'));
     });
 
     // III — insumos

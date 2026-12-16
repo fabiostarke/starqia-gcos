@@ -279,12 +279,13 @@
       h('h2', null, 'II — Benefícios', h('small', { text: 'valores mensais por funcionário' })),
       h('div', { class: 'grade g3' },
         rotulo('Vale-transporte: valor de 1 passagem (R$)', campo('beneficios.vt', 'moeda')),
+        rotulo('Auxílio-alimentação: valor diário (R$)', campo('beneficios.va', 'moeda')),
         rotulo('Cesta básica (mensal)', campo('beneficios.cesta', 'moeda')),
         rotulo('Seguro de vida (mensal)', campo('beneficios.seguro', 'moeda')),
         rotulo('Plano de saúde (mensal)', campo('beneficios.plano', 'moeda')),
         rotulo('AGF / benefício sindical (mensal)', campo('beneficios.agf', 'moeda')),
         rotulo('PPR — valor do ano (dividido por 12)', campo('beneficios.ppr', 'moeda'))),
-      h('p', { class: 'dica', text: 'Vale-transporte = passagem × 2 (ida e volta) × dias da escala no mês de 31 dias: ' + dias + '.' }),
+      h('p', { class: 'dica', text: 'Vale-transporte = passagem × 2 (ida e volta) × dias da escala. Auxílio-alimentação = valor diário × dias da escala. Dias no mês de 31 dias: ' + dias + '.' }),
       listaOutros('beneficios.outros', 'Outros benefícios (valor mensal por funcionário)', 'Nome (ex.: Vale-refeição)', '+ outro benefício'),
       h('div', { class: 'subtotal' }, 'Total de benefícios: ', h('b', { dataVal: 'BENEFICIOS', text: moeda(val('BENEFICIOS')) })));
   }
