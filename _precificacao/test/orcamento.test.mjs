@@ -165,3 +165,19 @@ test('Adicional de IRPJ: Sim = 3,2% do faturamento; Não = zero', () => {
   assert.equal(c.valor('irpj_adicional'), 0);
   assert.deepEqual(c.problemas, []);
 });
+
+test('DAS: alíquota manual OU calculada pela receita bruta anual', () => {
+  const d = exemplo('simples');
+  d.params.das_informada = 0; d.params.rbt12 = 1800000; d.params.anexo = 4;
+  let c = E.calcular(O.gerar(d));
+  perto(c.valor('aliquota_simples'), (1800000 * 0.14 - 39780) / 1800000);   // Anexo IV, 4ª faixa
+  d.params.aliquota_informada = 0.115;                                       // ignorada no modo "calcular"
+  perto(E.calcular(O.gerar(d)).valor('aliquota_simples'), (1800000 * 0.14 - 39780) / 1800000);
+  d.params.das_informada = 1;
+  c = E.calcular(O.gerar(d));
+  perto(c.valor('aliquota_simples'), 0.115);
+  perto(c.valor('das'), 0.115 * c.valor('fatura_sem_cbs_ibs'));
+  // orçamento antigo com alíquota preenchida abre no modo manual
+  const antigo = exemplo('simples'); delete antigo.params.das_informada; antigo.params.aliquota_informada = 0.09;
+  assert.equal(O.normalizar(antigo).params.das_informada, 1);
+});

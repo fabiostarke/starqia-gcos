@@ -65,11 +65,12 @@
 
     { g: 'Simples Nacional', reg: ['simples'], nome: 'anexo', desc: 'Anexo do Simples (3 ou 4)', tipo: 'int', padrao: 4 },
     { g: 'Simples Nacional', reg: ['simples'], nome: 'rbt12', desc: 'Receita bruta dos últimos 12 meses (RBT12)', tipo: 'moeda', padrao: 1800000 },
+    { g: 'Simples Nacional', reg: ['simples'], nome: 'das_informada', desc: 'Alíquota do DAS: 1 = informada manualmente; 0 = calculada pela receita bruta anual', tipo: 'int', padrao: 0 },
     { g: 'Simples Nacional', reg: ['simples'], nome: 'aliquota_informada', desc: 'Alíquota efetiva do DAS informada (0 = calcular pela tabela)', tipo: 'pct', padrao: 0, nota: 'Use a alíquota efetiva do último PGDAS-D, se preferir.' },
     { g: 'Simples Nacional', reg: ['simples'], nome: 'sn_opcao_regular', desc: 'Recolher CBS/IBS por fora do DAS? (1 = sim, 0 = não)', tipo: 'int', padrao: 0 },
     { g: 'Simples Nacional', reg: ['simples'], calc: true, nome: 'aliq_nominal', desc: 'Alíquota nominal da faixa', tipo: 'pct', formula: 'SE(anexo=3;SE(rbt12<=180000;6%;SE(rbt12<=360000;11,2%;SE(rbt12<=720000;13,5%;SE(rbt12<=1800000;16%;SE(rbt12<=3600000;21%;33%)))));SE(rbt12<=180000;4,5%;SE(rbt12<=360000;9%;SE(rbt12<=720000;10,2%;SE(rbt12<=1800000;14%;SE(rbt12<=3600000;22%;33%))))))' },
     { g: 'Simples Nacional', reg: ['simples'], calc: true, nome: 'parcela_deduzir', desc: 'Parcela a deduzir da faixa', tipo: 'moeda', formula: 'SE(anexo=3;SE(rbt12<=180000;0;SE(rbt12<=360000;9360;SE(rbt12<=720000;17640;SE(rbt12<=1800000;35640;SE(rbt12<=3600000;125640;648000)))));SE(rbt12<=180000;0;SE(rbt12<=360000;8100;SE(rbt12<=720000;12420;SE(rbt12<=1800000;39780;SE(rbt12<=3600000;183780;828000))))))' },
-    { g: 'Simples Nacional', reg: ['simples'], calc: true, nome: 'aliquota_simples', desc: 'Alíquota do DAS usada no preço', tipo: 'pct', formula: 'SE(aliquota_informada>0;aliquota_informada;(rbt12*aliq_nominal-parcela_deduzir)/rbt12)' },
+    { g: 'Simples Nacional', reg: ['simples'], calc: true, nome: 'aliquota_simples', desc: 'Alíquota do DAS usada no preço', tipo: 'pct', formula: 'SE(das_informada=1;aliquota_informada;SE(rbt12>0;(rbt12*aliq_nominal-parcela_deduzir)/rbt12;0%))' },
 
     { g: 'Regime normal', reg: ['presumido', 'real'], nome: 'aliq_iss', desc: 'ISS do município', tipo: 'pct', padrao: 0.05, nota: 'Entre 2% e 5% (LC 116/2003).' },
     { g: 'Regime normal', reg: ['presumido', 'real'], nome: 'irpj_adicional_sim', desc: 'A empresa paga adicional de IRPJ? (1 = sim, 0 = não)', tipo: 'int', padrao: 1, nota: 'Adicional de 10% sobre o lucro presumido da empresa acima de R$ 20 mil/mês (Lei 9.249/1995, art. 3º, § 1º).' },
@@ -154,6 +155,8 @@
     d.beneficios = Object.assign({ vt: 0, vt_desc_pct: 0.06, va: 0, va_desc_tipo: 'pct', va_desc: 0, cesta: 0, seguro: 0, plano: 0, agf: 0, ppr: 0, outros: [] }, d.beneficios || {});
     d.beneficios.outros = Array.isArray(d.beneficios.outros) ? d.beneficios.outros : [];
     d.insumos = Array.isArray(d.insumos) ? d.insumos : [];
+    // orçamentos antigos: alíquota preenchida = modo manual
+    if (d.params && d.params.das_informada == null) d.params.das_informada = Number(d.params.aliquota_informada) > 0 ? 1 : 0;
     d.params = Object.assign(paramsPadrao(d.regime), d.params || {});
     return d;
   }

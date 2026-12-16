@@ -338,21 +338,36 @@
   }
 
   // Margem de lucro e alíquota do DAS: preenchidas na aba 1 (saem de Parâmetros)
-  const NA_ABA_1 = ['pct_lucro', 'aliquota_informada', 'irpj_adicional_sim'];
+  const NA_ABA_1 = ['pct_lucro', 'aliquota_informada', 'irpj_adicional_sim', 'das_informada', 'rbt12', 'anexo'];
+  function opcaoDas(valor, titulo, ...campos) {
+    const marcado = Number(atual().params.das_informada) === valor;
+    return h('div', { class: 'opc-das' + (marcado ? ' on' : '') },
+      h('label', { class: 'opc-tit' },
+        h('input', { type: 'radio', name: 'das-modo', value: String(valor), checked: marcado ? 'checked' : null, dataK: 'params.das_informada', dataT: 'sel', dataNum: '1', dataRedesenha: '1' }),
+        h('b', { text: titulo })),
+      marcado ? h('div', { class: 'grade g2 sem' }, campos) : h('p', { class: 'dica', text: 'Marque esta opção para usar.' }));
+  }
   function precoTributo() {
     const d = atual(), simples = d.regime === 'simples';
-    const dasTabela = (() => { const p = d.params; if (!simples) return NaN; const r = Number(p.rbt12) || 0; if (!r) return NaN;
-      const nom = val('aliq_nominal'), ded = val('parcela_deduzir'); return ok(nom) && ok(ded) ? (r * nom - ded) / r : NaN; })();
     return h('section', { class: 'cartao' },
       h('h2', null, 'Margem e tributo', h('small', { text: simples ? 'lucro e alíquota do Simples Nacional' : 'lucro do contrato' })),
       h('div', { class: 'grade g3' },
         rotulo('Margem de lucro (%)', campo('params.pct_lucro', 'pct')),
         d.regime === 'presumido' ? rotulo('A empresa paga adicional de IRPJ?', escolha('params.irpj_adicional_sim', [['1', 'Sim'], ['0', 'Não']], { dataNum: '1' })) : null,
-        simples ? rotulo('Alíquota efetiva do DAS (%)', campo('params.aliquota_informada', 'pctv', { placeholder: ok(dasTabela) ? 'tabela: ' + pct2(dasTabela) : '' })) : null,
         h('div', { class: 'campo' }, h('span', { class: 'rot', text: 'Lucro no mês' }), h('b', { class: 'valor-fixo', dataVal: 'lucro', text: moeda(val('lucro')) }))),
-      h('p', { class: 'dica', text: simples
-        ? 'Margem sobre o custo direto e os custos indiretos. DAS: informe a alíquota efetiva do último PGDAS-D; em branco, o sistema usa a tabela do Anexo pela receita dos últimos 12 meses (Parâmetros).'
-        : 'Margem sobre o custo direto e os custos indiretos.' + (d.regime === 'presumido' ? ' Adicional de IRPJ: 10% sobre o lucro presumido da empresa que passa de R$ 20 mil por mês (soma de todos os contratos); Sim = 3,2% sobre o faturamento.' : '') + ' Os demais tributos do regime normal ficam em Parâmetros.' }));
+      simples ? h('div', { class: 'das' },
+        h('h3', { text: 'Alíquota do DAS — escolha uma das duas opções' }),
+        h('div', { class: 'opcoes-das' },
+          opcaoDas(1, 'Informar a alíquota (manual)',
+            rotulo('Alíquota efetiva do DAS (%)', campo('params.aliquota_informada', 'pctv', { placeholder: 'ex.: 11,5' })),
+            h('p', { class: 'dica', text: 'Use a alíquota efetiva do último PGDAS-D.' })),
+          h('span', { class: 'ou', text: 'OU' }),
+          opcaoDas(0, 'Calcular pela receita bruta anual',
+            rotulo('Receita bruta dos últimos 12 meses (R$)', campo('params.rbt12', 'moeda')),
+            rotulo('Anexo do Simples', escolha('params.anexo', [['3', 'Anexo III'], ['4', 'Anexo IV']], { dataNum: '1' })))),
+        h('p', { class: 'das-usada' }, 'Alíquota do DAS usada no preço: ', h('b', { dataVal: 'aliquota_simples', dataFmt: 'pct', text: pct2(val('aliquota_simples')) }),
+          Number(d.params.das_informada) === 1 ? h('span', { class: 'aviso', hidden: Number(d.params.aliquota_informada) > 0 ? 'hidden' : null, text: ' — informe a alíquota' }) : null)) : null,
+      h('p', { class: 'dica', text: 'Margem sobre o custo direto e os custos indiretos.' + (d.regime === 'presumido' ? ' Adicional de IRPJ: 10% sobre o lucro presumido da empresa que passa de R$ 20 mil por mês (soma de todos os contratos); Sim = 3,2% sobre o faturamento.' : '') + (simples ? '' : ' Os demais tributos do regime normal ficam em Parâmetros.') }));
   }
 
   function abaDados() {
@@ -367,10 +382,11 @@
   // Atualiza totais sem redesenhar (mantém o foco no campo)
   function atualizarValores() {
     recalcular();
-    $$('[data-val]').forEach(el => { const v = val(el.dataset.val); el.textContent = el.dataset.fmt === 'num' ? numBR(v) : moeda(v); });
+    $$('[data-val]').forEach(el => { const v = val(el.dataset.val); el.textContent = el.dataset.fmt === 'num' ? numBR(v) : el.dataset.fmt === 'pct' ? pct2(v) : moeda(v); });
     const d = atual(); if (!d) return;
     d.cargos.forEach(c => { const el = $(`[data-tot-cargo="${c.id}"]`); if (el) el.textContent = moeda(totalCargo(c)) + ' / mês'; });
     d.insumos.forEach((x, j) => { const el = $(`[data-tot-ins="${j}"]`); if (el) el.textContent = moeda(totInsumo(x)); });
+    const av = $('.aviso'); if (av) av.hidden = Number(d.params.aliquota_informada) > 0;
     const enc = $('#enc-pct'); if (enc) enc.textContent = pct2(val('ENCARGOS') / val('REMUNERACAO'));
   }
 
