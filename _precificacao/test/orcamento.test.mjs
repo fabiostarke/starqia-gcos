@@ -181,3 +181,13 @@ test('DAS: alíquota manual OU calculada pela receita bruta anual', () => {
   const antigo = exemplo('simples'); delete antigo.params.das_informada; antigo.params.aliquota_informada = 0.09;
   assert.equal(O.normalizar(antigo).params.das_informada, 1);
 });
+
+test('CBS + IBS padrão = 10,5%; orçamentos com o padrão antigo são atualizados', () => {
+  const d = O.novo('presumido');
+  perto(d.params.aliq_ref_cbs + d.params.aliq_ref_ibs, 0.105);
+  const antigo = exemplo('presumido'); antigo.params.aliq_ref_cbs = 0.088; antigo.params.aliq_ref_ibs = 0.177;
+  const n = O.normalizar(antigo);
+  perto(n.params.aliq_ref_cbs + n.params.aliq_ref_ibs, 0.105);
+  const meu = exemplo('presumido'); meu.params.aliq_ref_cbs = 0.09;          // valor alterado pelo usuário fica
+  assert.equal(O.normalizar(meu).params.aliq_ref_cbs, 0.09);
+});

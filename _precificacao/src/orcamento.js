@@ -76,8 +76,8 @@
     { g: 'Regime normal', reg: ['presumido', 'real'], nome: 'irpj_adicional_sim', desc: 'A empresa paga adicional de IRPJ? (1 = sim, 0 = não)', tipo: 'int', padrao: 1, nota: 'Adicional de 10% sobre o lucro presumido da empresa acima de R$ 20 mil/mês (Lei 9.249/1995, art. 3º, § 1º).' },
     { g: 'Regime normal', reg: ['presumido', 'real'], calc: true, nome: 'lucro_real', desc: 'Lucro Real (1) ou Presumido (0)', tipo: 'int' },
 
-    { g: 'Reforma Tributária (CBS e IBS)', nome: 'aliq_ref_cbs', desc: 'Alíquota de referência da CBS', tipo: 'pct', padrao: 0.088, nota: 'Estimativa (LC 214/2025). ' + CONFIRA },
-    { g: 'Reforma Tributária (CBS e IBS)', nome: 'aliq_ref_ibs', desc: 'Alíquota de referência do IBS', tipo: 'pct', padrao: 0.177, nota: 'Estimativa. ' + CONFIRA },
+    { g: 'Reforma Tributária (CBS e IBS)', nome: 'aliq_ref_cbs', desc: 'Alíquota de referência da CBS', tipo: 'pct', padrao: 0.0349, nota: 'Padrão do escritório: CBS + IBS = 10,5% (LC 214/2025). ' + CONFIRA },
+    { g: 'Reforma Tributária (CBS e IBS)', nome: 'aliq_ref_ibs', desc: 'Alíquota de referência do IBS', tipo: 'pct', padrao: 0.0701, nota: 'Padrão do escritório: CBS + IBS = 10,5%. ' + CONFIRA },
     { g: 'Reforma Tributária (CBS e IBS)', nome: 'reducao_aliquota', desc: 'Redução de alíquota do serviço', tipo: 'pct', padrao: 0 },
     { g: 'Reforma Tributária (CBS e IBS)', nome: 'credito_insumos_pct', desc: 'Insumos comprados com crédito de CBS/IBS', tipo: 'pct', padrao: 1, nota: 'Folha e benefícios não geram crédito.' },
     { g: 'Reforma Tributária (CBS e IBS)', calc: true, nome: 'fator_ibs', desc: 'Fase do IBS no ano', tipo: 'pct', formula: 'SE(ano<=2028;0;SE(ano=2029;0,1;SE(ano=2030;0,2;SE(ano=2031;0,3;SE(ano=2032;0,4;1)))))' },
@@ -156,6 +156,9 @@
     d.beneficios.outros = Array.isArray(d.beneficios.outros) ? d.beneficios.outros : [];
     d.insumos = Array.isArray(d.insumos) ? d.insumos : [];
     // orçamentos antigos: alíquota preenchida = modo manual
+    // padrão antigo de CBS/IBS (8,8% + 17,7%) → padrão atual (10,5% somados); valores alterados pelo usuário ficam
+    if (d.params && d.params.aliq_ref_cbs === 0.088) d.params.aliq_ref_cbs = 0.0349;
+    if (d.params && d.params.aliq_ref_ibs === 0.177) d.params.aliq_ref_ibs = 0.0701;
     if (d.params && d.params.das_informada == null) d.params.das_informada = Number(d.params.aliquota_informada) > 0 ? 1 : 0;
     d.params = Object.assign(paramsPadrao(d.regime), d.params || {});
     return d;
