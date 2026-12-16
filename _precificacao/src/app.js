@@ -69,6 +69,10 @@
 
   const pegar = (o, cam) => cam.split('.').reduce((a, k) => (a == null ? a : a[k]), o);
   function por(o, cam, v) { const p = cam.split('.'); const u = p.pop(); const alvo = p.reduce((a, k) => a[k], o); alvo[u] = v; }
+  // "@catalogo.…" aponta para o cadastro da conta (vale para todos os orçamentos); o resto, para o orçamento aberto
+  const raiz = cam => (cam.startsWith('@') ? [S, cam.slice(1)] : [atual(), cam]);
+  const ler = cam => { const [o, c] = raiz(cam); return pegar(o, c); };
+  const escrever = (cam, v) => { const [o, c] = raiz(cam); por(o, c, v); };
 
   // ───────────────────────── armazenamento ─────────────────────────
   const Armazem = (function () {
@@ -112,7 +116,7 @@
   })();
 
   // ───────────────────────── estado ─────────────────────────
-  const S = { lista: [], antigos: [], excluidos: {}, atualId: null, aba: 'dados', status: '', statusErro: false, timer: null, calc: null, orc: null };
+  const S = { lista: [], antigos: [], catalogo: [], excluidos: {}, atualId: null, aba: 'dados', status: '', statusErro: false, timer: null, calc: null, orc: null };
   const atual = () => S.lista.find(o => o.id === S.atualId) || null;
 
   function recalcular() {
@@ -134,13 +138,42 @@
     clearTimeout(S.timer);
     S.timer = setTimeout(gravar, 900);
   }
+  // ───────────────────────── cadastro de cargos e salários ─────────────────────────
+  const chaveCargo = s => String(s || '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function ordenarCatalogo() { S.catalogo.sort((a, b) => String(a.nome).localeCompare(String(b.nome), 'pt-BR')); }
+  /** Ao gravar: cada cargo preenchido (nome + salário) entra no cadastro ou atualiza o piso. */
+  function registrarCargos() {
+    const d = atual(); if (!d) return 0;
+    let n = 0;
+    d.cargos.forEach(c => {
+      const nome = String(c.cargo || '').trim();
+      if (!nome || !(Number(c.salario) > 0)) return;
+      const x = S.catalogo.find(k => chaveCargo(k.nome) === chaveCargo(nome));
+      if (!x) { S.catalogo.push({ id: O.uid('k'), nome, piso: Number(c.salario) }); n++; }
+      else if (Number(x.piso) !== Number(c.salario)) { x.piso = Number(c.salario); n++; }
+    });
+    if (n) ordenarCatalogo();
+    return n;
+  }
+  /** Escolheu um cargo do cadastro: aplica o piso no salário da linha. */
+  function aplicarPiso(cam, el) {
+    const x = S.catalogo.find(k => chaveCargo(k.nome) === chaveCargo(el.value));
+    if (!x) return;
+    const camSal = cam.replace(/\.cargo$/, '.salario');
+    if (Number(ler(camSal)) === Number(x.piso)) return;
+    escrever(camSal, Number(x.piso));
+    const s = $(`[data-k="${camSal}"]`); if (s) s.value = CAMPO.moeda.mostrar(x.piso);
+    atualizarValores(); tocar();
+  }
+
   async function gravar(aviso) {
     clearTimeout(S.timer);
+    const novos = aviso ? registrarCargos() : 0;
     try {
-      await Armazem.gravar({ versao: 2, app: 'gcos-precificacao', orcamentos: S.lista.concat(S.antigos), excluidos: S.excluidos, atual: S.atualId });
+      await Armazem.gravar({ versao: 2, app: 'gcos-precificacao', orcamentos: S.lista.concat(S.antigos), catalogo: S.catalogo, excluidos: S.excluidos, atual: S.atualId });
       S.status = Armazem.modo === 'memoria' ? 'Sem armazenamento neste navegador' : 'Gravado às ' + horaBR();
       S.statusErro = Armazem.modo === 'memoria';
-      if (aviso) toast(S.statusErro ? 'Atenção: este navegador não guarda os dados.' : 'Orçamento gravado.');
+      if (aviso) toast(S.statusErro ? 'Atenção: este navegador não guarda os dados.' : 'Orçamento gravado.' + (novos ? ' Cargos e salários atualizados (' + novos + ').' : ''));
     } catch (e) {
       S.status = 'Erro ao gravar: ' + e.message; S.statusErro = true;
       if (aviso) toast('Erro ao gravar: ' + e.message, 4000);
@@ -151,11 +184,11 @@
   // ───────────────────────── campos ─────────────────────────
   // data-k: caminho no orçamento; data-t: tipo (moeda | pct | num | int | txt | sel)
   function campo(cam, tipo, at) {
-    const v = pegar(atual(), cam);
+    const v = ler(cam);
     return h('input', Object.assign({ class: 'in in-' + tipo, dataK: cam, dataT: tipo, value: CAMPO[tipo].mostrar(v), inputmode: tipo === 'txt' ? null : 'decimal', autocomplete: 'off' }, at || {}));
   }
   function escolha(cam, opcoes, at) {
-    const v = String(pegar(atual(), cam));
+    const v = String(ler(cam));
     return h('select', Object.assign({ class: 'in', dataK: cam, dataT: 'sel' }, at || {}),
       opcoes.map(([valor, rot]) => h('option', { value: valor, selected: String(valor) === v ? 'selected' : null, text: rot })));
   }
@@ -205,7 +238,7 @@
   function listaOutros(lista, rotTxt, phNome, rotAdd) {
     return h('div', { class: 'outros' },
       h('span', { class: 'rot', text: rotTxt }),
-      pegar(atual(), lista).map((o, j) => h('div', { class: 'linha-mini' },
+      ler(lista).map((o, j) => h('div', { class: 'linha-mini' },
         campo(lista + '.' + j + '.nome', 'txt', { placeholder: phNome, 'aria-label': 'Nome' }),
         campo(lista + '.' + j + '.valor', 'moeda', { placeholder: 'R$ mensal', 'aria-label': 'Valor mensal' }),
         h('button', { class: 'bt-x', dataAcao: 'rem-item', dataLista: lista, dataI: j, 'aria-label': 'Remover', text: '×' }))),
@@ -224,7 +257,7 @@
             h('span', { class: 'tot', dataTotCargo: c.id, text: moeda(totalCargo(c)) + ' / mês' }),
             h('button', { class: 'bt-x', dataAcao: 'rem-cargo', dataI: i, title: 'Remover cargo', 'aria-label': 'Remover cargo', text: '×' })),
           h('div', { class: 'grade g4' },
-            rotulo('Cargo', campo(p + '.cargo', 'txt', { placeholder: 'Ex.: Porteiro' })),
+            rotulo('Cargo', campo(p + '.cargo', 'txt', { placeholder: S.catalogo.length ? 'Escolha da lista ou digite' : 'Ex.: Porteiro', list: 'lista-cargos' })),
             rotulo('Salário bruto (R$)', campo(p + '.salario', 'moeda')),
             rotulo('Quantidade', campo(p + '.qtd', 'num')),
             rotulo('Escala', escolha(p + '.escala', O.ESCALAS.map(e => [e, e]), { dataRedesenha: '1' }))),
@@ -235,6 +268,7 @@
             c.he.sim ? h('div', { class: 'grade g2 sem' }, rotulo('Adicional (%)', campo(p + '.he.pct', 'pct')), rotulo('Horas/mês', campo(p + '.he.horas', 'num'))) : h('span')),
           listaOutros(p + '.outros', 'Outros adicionais (valor mensal por funcionário)', 'Nome (ex.: Gratificação)', '+ outro adicional'));
       }),
+      h('datalist', { id: 'lista-cargos' }, S.catalogo.map(k => h('option', { value: k.nome, label: moeda(Number(k.piso)) }))),
       h('button', { class: 'bt', dataAcao: 'add-cargo', text: '+ Adicionar cargo' }));
   }
 
@@ -404,6 +438,16 @@
           rotulo('Regime tributário', h('select', { class: 'in', dataAcao: 'regime' }, Object.entries(O.REGIMES).map(([k, t]) => h('option', { value: k, selected: d.regime === k ? 'selected' : null, text: t })))),
           h('div', { class: 'campo' }, h('span', { class: 'rot', text: 'Encargos totais sobre a mão de obra' }), h('b', { class: 'valor-fixo', id: 'enc-pct', text: pct2(val('ENCARGOS') / val('REMUNERACAO')) })),
           h('div', { class: 'campo' }, h('span', { class: 'rot', text: ' ' }), h('button', { class: 'bt', dataAcao: 'padroes', text: 'Restaurar valores padrão' })))),
+      h('section', { class: 'cartao' },
+        h('h3', { text: 'Cargos e salários' }),
+        h('p', { class: 'dica', text: 'Pisos usados na lista suspensa do campo Cargo (Parte I), em todos os orçamentos. Ao clicar em Gravar, os cargos do orçamento entram aqui ou atualizam o piso.' }),
+        S.catalogo.length ? h('div', { class: 'tab-cat' },
+          h('div', { class: 'cat cat-cab' }, h('span', { text: 'Cargo' }), h('span', { text: 'Piso salarial (R$)' }), h('span')),
+          S.catalogo.map((k, j) => h('div', { class: 'cat' },
+            campo('@catalogo.' + j + '.nome', 'txt', { 'aria-label': 'Cargo' }),
+            campo('@catalogo.' + j + '.piso', 'moeda', { 'aria-label': 'Piso salarial' }),
+            h('button', { class: 'bt-x', dataAcao: 'rem-item', dataLista: '@catalogo', dataI: j, 'aria-label': 'Remover cargo do cadastro', text: '×' })))) : null,
+        h('button', { class: 'bt link', dataAcao: 'add-item', dataLista: '@catalogo', text: '+ cargo' })),
       grupos.map(g => h('section', { class: 'cartao' },
         h('h3', { text: g.g }),
         g.g === 'Simples Nacional' ? h('p', { class: 'dica', text: 'Alíquota do DAS usada no preço: ' + pct(val('aliquota_simples')) + '.' }) : null,
@@ -440,7 +484,8 @@
     const el = ev.target;
     const cam = el.dataset && el.dataset.k;
     if (!cam || !atual() || el.dataset.t === 'sel') return;
-    por(atual(), cam, CAMPO[el.dataset.t] ? CAMPO[el.dataset.t].ler(el.value) : el.value);
+    escrever(cam, CAMPO[el.dataset.t] ? CAMPO[el.dataset.t].ler(el.value) : el.value);
+    if (/^cargos\.\d+\.cargo$/.test(cam) && (!ev.inputType || ev.inputType === 'insertReplacementText')) aplicarPiso(cam, el);
     if (cam === 'nome' || cam === 'meta.cliente') {
       const op = $('.sel-orc option:checked'); const d = atual();
       if (op) op.textContent = (d.nome || 'Sem nome') + (d.meta.cliente ? ' — ' + d.meta.cliente : '');
@@ -452,12 +497,14 @@
     const el = ev.target;
     const cam = el.dataset && el.dataset.k;
     if (cam && el.dataset.t === 'sel') {
-      por(atual(), cam, el.value === 'true' ? true : el.value === 'false' ? false : el.value);
+      escrever(cam, el.value === 'true' ? true : el.value === 'false' ? false : el.value);
       tocar();
       if (el.dataset.redesenha) render(); else atualizarValores();
       return;
     }
-    if (cam && CAMPO[el.dataset.t] && el.dataset.t !== 'txt') { el.value = CAMPO[el.dataset.t].mostrar(pegar(atual(), cam)); return; }
+    if (cam && CAMPO[el.dataset.t] && el.dataset.t !== 'txt') { el.value = CAMPO[el.dataset.t].mostrar(ler(cam)); return; }
+    if (cam && /^cargos\.\d+\.cargo$/.test(cam)) { aplicarPiso(cam, el); return; }
+    if (cam && cam.startsWith('@catalogo')) { ordenarCatalogo(); render(); return; }
     const acao = el.dataset && el.dataset.acao;
     if (acao === 'escolher') { S.atualId = el.value; if (S.aba === 'novo') S.aba = 'dados'; tocar(); render(); }
     else if (acao === 'regime') {
@@ -496,9 +543,9 @@
       if ((c.cargo || c.salario) && !confirm('Remover o cargo "' + (c.cargo || 'sem nome') + '"?')) return;
       d.cargos.splice(+el.dataset.i, 1); tocar(); render();
     } else if (a === 'add-item') {
-      pegar(d, el.dataset.lista).push({ nome: '', valor: 0 }); tocar(); render();
+      ler(el.dataset.lista).push(el.dataset.lista === '@catalogo' ? { id: O.uid('k'), nome: '', piso: 0 } : { nome: '', valor: 0 }); tocar(); render();
       const l = $$(`[data-k^="${el.dataset.lista}."][data-t="txt"]`); if (l.length) l[l.length - 1].focus();
-    } else if (a === 'rem-item') { pegar(d, el.dataset.lista).splice(+el.dataset.i, 1); tocar(); render(); }
+    } else if (a === 'rem-item') { ler(el.dataset.lista).splice(+el.dataset.i, 1); tocar(); render(); }
     else if (a === 'add-insumo') {
       d.insumos.push({ id: O.uid('i'), item: el.dataset.item, qtd: Math.max(1, Math.round(val('funcionarios')) || 1), valor: 0, per: el.dataset.per || 'mensal' });
       tocar(); render();
@@ -547,6 +594,7 @@
         S.lista = d.orcamentos.filter(x => x && x.versao === 2).map(O.normalizar);
         S.antigos = d.orcamentos.filter(x => x && x.id && x.versao !== 2);   // formato anterior: preservados, não exibidos
         S.excluidos = d.excluidos || {};
+        S.catalogo = Array.isArray(d.catalogo) ? d.catalogo.filter(x => x && x.nome) : [];
         S.atualId = S.lista.some(x => x.id === d.atual) ? d.atual : (S.lista[S.lista.length - 1] || {}).id || null;
       }
       S.status = Armazem.modo === 'area' ? 'Dados da sua conta' : Armazem.modo === 'local' ? 'Dados neste navegador' : 'Sem armazenamento';

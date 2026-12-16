@@ -107,7 +107,7 @@ async function ler() {
   q.forEach(s => { const j = s.get('json'); if (typeof j !== 'string') return; salvos.set(s.id, j); try { orcamentos.push(JSON.parse(j)); } catch (e) { /* ignora */ } });
   const m = d.exists() ? d.data() : {};
   nuvem('Salvo na sua conta');
-  return { versao: 1, app: 'gcos-precificacao', orcamentos, excluidos: m.excluidos || {}, atual: m.atual || null };
+  return { versao: 1, app: 'gcos-precificacao', orcamentos, catalogo: Array.isArray(m.catalogo) ? m.catalogo : [], excluidos: m.excluidos || {}, atual: m.atual || null };
 }
 
 function gravar(dados) {
@@ -124,7 +124,7 @@ function gravar(dados) {
     }
     const apagar = [...salvos.keys()].filter(id => !vistos.has(id));
     apagar.forEach(id => { b.delete(doc(base(), 'orcamentos', id)); n++; });
-    b.set(base(), { email: auth.currentUser.email || '', atual: (dados && dados.atual) || null, excluidos: (dados && dados.excluidos) || {}, atualizadoEm: agora });
+    b.set(base(), { email: auth.currentUser.email || '', atual: (dados && dados.atual) || null, catalogo: ((dados && dados.catalogo) || []).slice(0, 500).map(k => ({ id: String(k.id || ''), nome: String(k.nome || '').slice(0, 120), piso: Number(k.piso) || 0 })), excluidos: (dados && dados.excluidos) || {}, atualizadoEm: agora });
     nuvem('Salvando…');
     await b.commit();
     for (const o of (dados && dados.orcamentos) || []) if (o && o.id) salvos.set(o.id, JSON.stringify(o));

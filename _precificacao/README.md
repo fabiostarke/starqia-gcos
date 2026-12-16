@@ -15,6 +15,8 @@ Sistema de planilha de custos e formação de preço para contratos de portaria,
 
 **2 · Precificação e Orçamento**: quadro enxuto, linha a linha, que cabe em uma página A4. Mostra I a III, encargos (4.1 a 4.5), custos indiretos e lucro, tributos, valor mensal da nota, valor anual, valor por funcionário, retenções e valor líquido. Tem os botões **Exportar Excel** (.xlsx editável com fórmulas, abas *Orçamento* e *Parâmetros*) e **Imprimir / PDF**.
 
+**Cargos e salários** (em Parâmetros): cadastro de pisos da conta, usado em todos os orçamentos. Ao clicar em Gravar, cada cargo preenchido (nome + salário) entra no cadastro ou atualiza o piso. Na Parte I, o campo Cargo abre essa lista, e escolher um cargo preenche o salário.
+
 **Parâmetros** (não aparecem no orçamento final): regime (Simples, Presumido ou Real), ano de faturamento, jornada para horas extras (192, 210, 220 ou outro), dias por escala, encargos, custos indiretos, lucro, tabela do Simples, ISS, CBS/IBS da Reforma Tributária (EC 132/2023, LC 214/2025) e retenções. As alíquotas legais são valores de referência: confira antes de usar numa proposta.
 
 - Valor-hora da hora extra = (salário + adicional) ÷ jornada; hora extra = valor-hora × (1 + %) × horas.
