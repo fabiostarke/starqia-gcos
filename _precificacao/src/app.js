@@ -19,6 +19,7 @@
   const $$ = (s, r) => Array.from((r || document).querySelectorAll(s));
   const clone = o => JSON.parse(JSON.stringify(o));
   const agora = () => new Date().toISOString();
+  const dataHoraBR = iso => (iso ? new Date(iso).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
   const dataBR = iso => { if (!iso) return ''; const [a, m, d] = String(iso).slice(0, 10).split('-'); return d && m && a ? `${d}/${m}/${a}` : iso; };
   const horaBR = () => new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
   const NF2 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -80,7 +81,7 @@
 
   // ───────────────────────── armazenamento ─────────────────────────
   const Armazem = (function () {
-    let modo = 'memoria', usuario = '', seq = 0;
+    let modo = 'memoria', usuario = '', admin = false, seq = 0;
     const pend = new Map();
     const naArea = window.parent && window.parent !== window;
     window.addEventListener('message', ev => {
@@ -102,7 +103,7 @@
     }
     return {
       async iniciar() {
-        if (naArea) { try { const r = await pai('ola', null, 2000); modo = 'area'; usuario = (r && r.usuario) || ''; return; } catch (e) { /* segue */ } }
+        if (naArea) { try { const r = await pai('ola', null, 2000); modo = 'area'; usuario = (r && r.usuario) || ''; admin = !!(r && r.admin); return; } catch (e) { /* segue */ } }
         try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); modo = 'local'; } catch (e) { modo = 'memoria'; }
       },
       async carregar() {
@@ -116,11 +117,13 @@
       },
       get modo() { return modo; },
       get usuario() { return usuario; },
+      get admin() { return modo === 'area' && admin; },
+      chamar(tipo, dados) { return pai(tipo, dados, 60000); },
     };
   })();
 
   // ───────────────────────── estado ─────────────────────────
-  const S = { lista: [], antigos: [], catalogo: [], excluidos: {}, atualId: null, aba: 'dados', status: '', statusErro: false, timer: null, calc: null, orc: null };
+  const S = { lista: [], antigos: [], catalogo: [], excluidos: {}, atualId: null, aba: 'dados', status: '', statusErro: false, timer: null, calc: null, orc: null, adm: null, admCarregando: false, admErro: '' };
   const atual = () => S.lista.find(o => o.id === S.atualId) || null;
 
   function recalcular() {
@@ -215,7 +218,8 @@
   function abas() {
     const d = atual();
     const A = (S.lista.length ? [['lista', 'Orçamentos criados (' + S.lista.length + ')']] : [])
-      .concat(d ? [['dados', '1 · Dados (I, II, III)'], ['orcamento', '2 · Precificação e Orçamento'], ['parametros', 'Parâmetros']] : []);
+      .concat(d ? [['dados', '1 · Dados (I, II, III)'], ['orcamento', '2 · Precificação e Orçamento'], ['parametros', 'Parâmetros']] : [])
+      .concat(Armazem.admin ? [['admin', 'Administração']] : []);
     return h('nav', { class: 'abas', role: 'tablist' }, A.map(([id, t]) => h('button', { class: 'aba' + (S.aba === id ? ' on' : '') + (id === 'lista' ? ' aba-lista' : ''), role: 'tab', 'aria-selected': S.aba === id ? 'true' : 'false', dataAba: id, text: t })));
   }
 
@@ -275,10 +279,10 @@
           h('div', { class: 'grade g4' },
             rotulo('Hora extra', simNao(p + '.he.sim', { dataRedesenha: '1' })),
             c.he.sim ? h('div', { class: 'grade g2 sem' }, rotulo('Adicional (%)', campo(p + '.he.pct', 'pct')), rotulo('Horas/mês', campo(p + '.he.horas', 'num'))) : h('span'),
-            rotulo('HE 50% intrajornada (h/mês)', campo(p + '.intra.horas', 'numv', { placeholder: 'padrão: ' + numBR(0.5 * (Number(d.params['dias_' + c.escala.replace('x', '_')]) || 0)) + ' h' })),
+            rotulo('HE 50% intrajornada (h/mês)', campo(p + '.intra.horas', 'numv', { placeholder: 'padrão: ' + numBR(1 * (Number(d.params['dias_' + c.escala.replace('x', '_')]) || 0)) + ' h' })),
             h('span')),
           h('p', { class: 'dica obs-cargo', text: 'Adicional noturno: (salário + adicional) ÷ jornada × % × horas por noite × noites da escala no mês (ex.: 8 h × 16 noites na 12x36), com linha de DSR (÷ dias úteis × domingos e feriados, em Parâmetros). '
-            + 'HE intrajornada: 50% sobre o valor-hora; em branco usa o padrão de 30 min por dia trabalhado na escala; digite 0 se o intervalo for concedido.' }),
+            + 'HE intrajornada: 50% sobre o valor-hora; em branco usa o padrão de 1 hora por dia trabalhado (plantão) na escala — ex.: 16 h na 12x36; digite 0 se o intervalo for concedido.' }),
           listaOutros(p + '.outros', 'Outros adicionais (valor mensal por funcionário)', 'Nome (ex.: Gratificação)', '+ outro adicional'));
       }),
       h('datalist', { id: 'lista-cargos' }, S.catalogo.map(k => h('option', { value: k.nome, label: moeda(Number(k.piso)) }))),
@@ -542,16 +546,67 @@
           const r = resumoDe(o), cli = String(o.meta.cliente || '').trim();
           return h('div', { class: 'lin' + (o.id === S.atualId ? ' atual' : ''), role: 'row', dataBusca: semAcento([cli, o.nome, o.meta.servico, o.meta.local].join(' ')) },
             h('button', { class: 'cli', dataAcao: 'abrir', dataId: o.id, title: 'Abrir' }, cli ? h('b', { text: cli }) : h('i', { text: 'Cliente não informado' })),
-            h('span', { class: 'orc' }, h('span', { text: o.nome || 'Sem nome' }), o.meta.servico ? h('small', { text: o.meta.servico }) : null),
+            h('span', { class: 'orc' }, h('span', { text: o.nome || 'Sem nome' }), o.meta.servico ? h('small', { text: o.meta.servico }) : null,
+              o.recebido ? h('small', { class: 'recebido', text: 'Recebido da STARQIA em ' + dataHoraBR(o.recebido.em) }) : null),
             h('span', { class: 'reg', text: O.REGIMES[o.regime] || '' }),
             h('span', { class: 'n', text: numBR(r.func) }),
             h('span', { class: 'n val', text: moeda(r.total) }),
-            h('span', { class: 'dt', text: o.atualizadoEm ? new Date(o.atualizadoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' }),
+            h('span', { class: 'dt', text: dataHoraBR(o.atualizadoEm) }),
             h('span', { class: 'acoes' },
               h('button', { class: 'bt prim', dataAcao: 'abrir', dataId: o.id, text: 'Abrir' }),
               h('button', { class: 'bt', dataAcao: 'duplicar', dataId: o.id, text: 'Duplicar' }),
+              Armazem.admin ? h('button', { class: 'bt', dataAcao: 'enviar', dataId: o.id, title: 'Enviar uma cópia para o e-mail de um cliente', text: 'Enviar' }) : null,
               h('button', { class: 'bt-x', dataAcao: 'excluir', dataId: o.id, title: 'Excluir', 'aria-label': 'Excluir ' + (cli || o.nome || 'orçamento'), text: '×' })));
         })));
+  }
+
+  // ───────────────────────── administração ─────────────────────────
+  const ACOES = { acesso: 'Entrou no sistema', gravou: 'Gravou', excluiu: 'Excluiu', recebeu: 'Recebeu da STARQIA', enviou: 'Enviou' };
+  async function carregarAdmin() {
+    S.admCarregando = true; S.admErro = ''; render();
+    try { S.adm = await Armazem.chamar('admin-contas'); }
+    catch (e) { S.admErro = e.message; }
+    S.admCarregando = false;
+    if (S.aba === 'admin') render();
+  }
+  function abaAdmin() {
+    if (!S.adm && !S.admCarregando && !S.admErro) { setTimeout(carregarAdmin, 0); }
+    const topo = h('div', { class: 'lista-topo' },
+      h('h2', null, 'Administração', h('small', { text: 'acessos, orçamentos e envios de todas as contas' })),
+      h('button', { class: 'bt', dataAcao: 'admin-atualizar', disabled: S.admCarregando ? 'disabled' : null, text: S.admCarregando ? 'Carregando…' : 'Atualizar' }));
+    if (S.admErro) return h('div', { class: 'pag-lista' }, topo, h('p', { class: 'dica aviso-cli', text: 'Não foi possível carregar: ' + S.admErro }));
+    if (!S.adm) return h('div', { class: 'pag-lista' }, topo, h('p', { class: 'dica', text: 'Carregando as contas…' }));
+    const contas = S.adm.contas.slice().sort((a, b) => String(b.ultimoLogin || b.atualizadoEm || '').localeCompare(String(a.ultimoLogin || a.atualizadoEm || '')));
+    const ultimoAcesso = c => { const a = (c.atividade || []).find(x => x.acao === 'acesso'); return (a && a.quando) || c.ultimoLogin || null; };
+    return h('div', { class: 'pag-lista adm' }, topo,
+      h('p', { class: 'dica', text: 'Para ajudar um cliente: "Copiar para minha conta" traz o orçamento dele para você; ajuste e use "Enviar" em Orçamentos criados para devolver. O cliente recebe a cópia na próxima vez que entrar.' }),
+      S.adm.pendentes.length ? h('section', { class: 'cartao' },
+        h('h3', { text: 'Enviados aguardando o cliente entrar (' + S.adm.pendentes.length + ')' }),
+        S.adm.pendentes.map(p => h('p', { class: 'adm-lin', text: dataHoraBR(p.quando) + ' — ' + (p.nome || 'Orçamento') + ' → ' + p.para }))) : null,
+      contas.map(c => h('details', { class: 'cartao adm-conta' },
+        h('summary', null,
+          h('b', { text: c.email || c.uid }),
+          h('span', { text: c.orcamentos.length + (c.orcamentos.length === 1 ? ' orçamento' : ' orçamentos') }),
+          h('span', { text: 'Último acesso: ' + (dataHoraBR(ultimoAcesso(c)) || '—') }),
+          h('span', { text: 'Última gravação: ' + (dataHoraBR(c.atualizadoEm) || '—') })),
+        h('h4', { text: 'Orçamentos' }),
+        c.orcamentos.length ? h('div', { class: 'tab-lista' },
+          c.orcamentos.slice().sort((a, b) => String(b.atualizadoEm).localeCompare(String(a.atualizadoEm))).map((o0, j) => {
+            let o = o0, r = { total: NaN, func: NaN };
+            try { o = O.normalizar(clone(o0)); r = resumoDe(o); } catch (e) { /* mostra — */ }
+            return h('div', { class: 'lin' },
+              h('span', { class: 'cli' }, h('b', { text: (o.meta && o.meta.cliente) || 'Cliente não informado' })),
+              h('span', { class: 'orc' }, h('span', { text: o.nome || 'Sem nome' }), o.meta && o.meta.servico ? h('small', { text: o.meta.servico }) : null),
+              h('span', { class: 'reg', text: O.REGIMES[o.regime] || '' }),
+              h('span', { class: 'n', text: numBR(r.func) }),
+              h('span', { class: 'n val', text: moeda(r.total) }),
+              h('span', { class: 'dt', text: dataHoraBR(o.atualizadoEm) }),
+              h('span', { class: 'acoes' }, h('button', { class: 'bt', dataAcao: 'admin-copiar', dataUid: c.uid, dataId: o0.id, text: 'Copiar para minha conta' })));
+          })) : h('p', { class: 'dica', text: 'Nenhum orçamento gravado.' }),
+        h('h4', { text: 'Atividade recente' }),
+        (c.atividade || []).length ? h('div', { class: 'adm-ativ' }, c.atividade.map(a => h('p', { class: 'adm-lin' },
+          h('span', { class: 'dt', text: dataHoraBR(a.quando) }), ' ', h('b', { text: ACOES[a.acao] || a.acao }), a.acao === 'acesso' ? null : ' ' + (a.detalhe || ''))))
+          : h('p', { class: 'dica', text: 'Sem registros ainda (o registro começou em 16/12/2026).' }))));
   }
 
   // ───────────────────────── novo ─────────────────────────
@@ -576,9 +631,10 @@
     const app = $('#app');
     const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
     recalcular();
-    if (!atual() && S.aba !== 'novo' && S.aba !== 'lista') S.aba = 'novo';
+    if (!atual() && S.aba !== 'novo' && S.aba !== 'lista' && S.aba !== 'admin') S.aba = 'novo';
     if (S.aba === 'lista' && !S.lista.length) S.aba = 'novo';
-    const corpo = S.aba === 'lista' ? abaLista() : S.aba === 'novo' ? abaNovo() : S.aba === 'orcamento' ? abaOrcamento() : S.aba === 'parametros' ? abaParametros() : abaDados();
+    if (S.aba === 'admin' && !Armazem.admin) S.aba = S.lista.length ? 'lista' : 'novo';
+    const corpo = S.aba === 'admin' ? abaAdmin() : S.aba === 'lista' ? abaLista() : S.aba === 'novo' ? abaNovo() : S.aba === 'orcamento' ? abaOrcamento() : S.aba === 'parametros' ? abaParametros() : abaDados();
     app.replaceChildren(barra(), abas(), h('main', { class: 'corpo' + (S.aba === 'orcamento' ? ' corpo-orc' : '') }, corpo));
     mostrarStatus();
     if (foco) { const el = $(`[data-k="${foco}"]`); if (el) el.focus(); }
@@ -649,6 +705,26 @@
       S.lista.push(o); S.atualId = o.id; S.aba = 'dados'; tocar(); render();
       toast('Modelo "' + o.nome + '" carregado. Ajuste os dados do cliente e grave.');
       const p = $('[data-k="meta.cliente"]'); if (p) p.focus();
+    } else if (a === 'admin-atualizar') {
+      carregarAdmin();
+    } else if (a === 'admin-copiar') {
+      const c = S.adm && S.adm.contas.find(x => x.uid === el.dataset.uid);
+      const o0 = c && c.orcamentos.find(x => x.id === el.dataset.id);
+      if (!o0) return;
+      const o = O.normalizar(clone(o0));
+      o.id = O.uid('o'); o.criadoEm = o.atualizadoEm = agora(); delete o.recebido;
+      o.nome = (o.nome || 'Orçamento') + ' (de ' + (c.email || 'cliente') + ')';
+      S.lista.push(o); S.atualId = o.id; S.aba = 'dados'; tocar(); render(); window.scrollTo(0, 0);
+      toast('Copiado para a sua conta: ' + o.nome);
+    } else if (a === 'enviar') {
+      const alvo = S.lista.find(o => o.id === el.dataset.id);
+      if (!alvo) return;
+      const para = (window.prompt('Enviar uma cópia de "' + (alvo.nome || 'orçamento') + '" para qual e-mail (conta Google do cliente)?') || '').trim();
+      if (!para) return;
+      const o = clone(alvo); delete o.recebido;
+      Armazem.chamar('admin-enviar', { para, orcamento: o })
+        .then(() => { toast('Enviado para ' + para + '. Aparece na conta do cliente quando ele entrar.'); S.adm = null; })
+        .catch(e => toast('Não foi possível enviar: ' + e.message, 6000));
     } else if (a === 'abrir') {
       S.atualId = el.dataset.id; S.aba = 'dados'; tocar(); render(); window.scrollTo(0, 0);
     } else if ((a === 'duplicar' || a === 'excluir') && (el.dataset.id || d)) {
@@ -733,6 +809,7 @@
         S.excluidos = d.excluidos || {};
         S.catalogo = Array.isArray(d.catalogo) ? d.catalogo.filter(x => x && x.nome) : [];
         S.atualId = S.lista.some(x => x.id === d.atual) ? d.atual : (S.lista[S.lista.length - 1] || {}).id || null;
+        if (Array.isArray(d.recebidos) && d.recebidos.length) setTimeout(() => toast('Você recebeu da STARQIA: ' + d.recebidos.join(', '), 7000), 400);
       }
       S.status = Armazem.modo === 'area' ? 'Dados da sua conta' : Armazem.modo === 'local' ? 'Dados neste navegador' : 'Sem armazenamento';
     } catch (e) {

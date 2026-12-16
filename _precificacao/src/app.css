@@ -175,3 +175,14 @@ textarea.in{resize:vertical}
   .folha-cab h1{font-size:12.5pt}
   .qd tr.sec td,.qd tfoot tr.fim td{-webkit-print-color-adjust:exact;print-color-adjust:exact}
 }
+
+/* administração e recebidos */
+.recebido{color:#1f7a4d;font-weight:600}
+.adm-conta{margin-top:12px}
+.adm-conta summary{cursor:pointer;display:flex;flex-wrap:wrap;gap:6px 18px;align-items:baseline}
+.adm-conta summary b{font-size:15px}
+.adm-conta summary span{color:var(--muted);font-size:13px}
+.adm-conta h4{margin:14px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.adm-lin{margin:3px 0;font-size:13px}
+.adm-lin .dt{color:var(--muted);display:inline-block;min-width:118px}
+.adm-ativ{max-height:260px;overflow:auto}

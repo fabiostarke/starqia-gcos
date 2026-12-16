@@ -57,7 +57,7 @@ body.dentro{overflow:hidden}body.dentro #tela{display:none}body.dentro #topo{dis
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
-import { getFirestore, doc, getDoc, getDocs, collection, writeBatch } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore-lite.js';
+import { getFirestore, doc, getDoc, getDocs, setDoc, addDoc, collection, writeBatch, query, where, orderBy, limit } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore-lite.js';
 
 // Configuração pública do app web do projeto starqia-painel (não é segredo; a proteção está nas regras do Firestore).
 const fb = initializeApp({
@@ -95,24 +95,87 @@ async function abrirPacote() {
 }
 
 // ── dados: precificacao/{acesso}/contas/{uid} + subcoleção orcamentos/{id} ──
+//    + subcoleção atividade/{id} (registro de acessos e gravações, só acrescenta)
+//    + precificacao/{acesso}/envios/{id}: orçamentos enviados pelo administrador para o e-mail de um cliente
 let salvos = new Map();        // id → JSON gravado (para gravar só o que mudou)
 let fila = Promise.resolve();
+let ADMIN = false, ultimoLogin = null;
+const registrados = new Map(); // id do orçamento → hora do último registro de "gravou" (evita repetir a cada gravação automática)
 const base = () => doc(db, 'precificacao', ACESSO, 'contas', auth.currentUser.uid);
+const contas = () => collection(db, 'precificacao', ACESSO, 'contas');
+const envios = () => collection(db, 'precificacao', ACESSO, 'envios');
+const meuEmail = () => String((auth.currentUser && auth.currentUser.email) || '').toLowerCase();
 function nuvem(t) { $('nuvem').textContent = t || ''; }
+const novoId = () => 'o' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+
+async function registrar(acao, detalhe) {
+  try { await addDoc(collection(base(), 'atividade'), { quando: new Date().toISOString(), acao, detalhe: String(detalhe || '').slice(0, 300), email: meuEmail() }); } catch (e) { /* registro não impede o uso */ }
+}
+
+// orçamentos enviados para o meu e-mail: entram na minha conta e saem da caixa de envios
+async function receberEnvios() {
+  const q = await getDocs(query(envios(), where('para', '==', meuEmail())));
+  const recebidos = [];
+  for (const s of q.docs) {
+    try {
+      const o = JSON.parse(s.get('json'));
+      o.id = novoId(); o.atualizadoEm = new Date().toISOString();
+      o.recebido = { de: 'STARQIA', em: o.atualizadoEm };
+      const b = writeBatch(db);
+      b.set(doc(base(), 'orcamentos', o.id), { json: JSON.stringify(o), nome: String(o.nome || '').slice(0, 200), atualizadoEm: o.atualizadoEm });
+      b.delete(s.ref);
+      await b.commit();
+      recebidos.push(o);
+      registrar('recebeu', o.nome);
+    } catch (e) { /* um envio com problema não impede os outros */ }
+  }
+  return recebidos;
+}
 
 async function ler() {
+  let recebidos = [];
+  try { recebidos = await receberEnvios(); } catch (e) { /* sem envios */ }
   const [d, q] = await Promise.all([getDoc(base()), getDocs(collection(base(), 'orcamentos'))]);
   salvos = new Map();
   const orcamentos = [];
   q.forEach(s => { const j = s.get('json'); if (typeof j !== 'string') return; salvos.set(s.id, j); try { orcamentos.push(JSON.parse(j)); } catch (e) { /* ignora */ } });
   const m = d.exists() ? d.data() : {};
   nuvem('Salvo na sua conta');
-  return { versao: 1, app: 'gcos-precificacao', orcamentos, catalogo: Array.isArray(m.catalogo) ? m.catalogo : [], excluidos: m.excluidos || {}, atual: m.atual || null };
+  return { versao: 1, app: 'gcos-precificacao', orcamentos, catalogo: Array.isArray(m.catalogo) ? m.catalogo : [], excluidos: m.excluidos || {}, atual: m.atual || null, recebidos: recebidos.map(o => o.nome || 'Orçamento') };
+}
+
+// ── administração (as regras do Firestore só deixam o administrador listar as contas) ──
+async function adminContas() {
+  const qc = await getDocs(contas());
+  const lista = [];
+  for (const c of qc.docs) {
+    const [qo, qa] = await Promise.all([
+      getDocs(collection(c.ref, 'orcamentos')),
+      getDocs(query(collection(c.ref, 'atividade'), orderBy('quando', 'desc'), limit(40))).catch(() => ({ docs: [] })),
+    ]);
+    const orcamentos = [];
+    qo.forEach(s => { try { orcamentos.push(JSON.parse(s.get('json'))); } catch (e) { /* ignora */ } });
+    const m = c.data();
+    lista.push({ uid: c.id, email: m.email || '', ultimoLogin: m.ultimoLogin || null, atualizadoEm: m.atualizadoEm || null, orcamentos, atividade: qa.docs.map(s => s.data()) });
+  }
+  const qe = await getDocs(envios());
+  const pendentes = qe.docs.map(s => ({ id: s.id, para: s.get('para'), nome: s.get('nome'), quando: s.get('quando') }));
+  return { contas: lista, pendentes };
+}
+async function adminEnviar(d) {
+  const para = String((d && d.para) || '').trim().toLowerCase();
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(para)) throw new Error('E-mail inválido.');
+  const o = d.orcamento;
+  if (!o || typeof o !== 'object') throw new Error('Orçamento inválido.');
+  const j = JSON.stringify(o);
+  if (j.length > 900000) throw new Error('Orçamento grande demais para enviar.');
+  await addDoc(envios(), { para, json: j, nome: String(o.nome || '').slice(0, 200), de: meuEmail(), quando: new Date().toISOString() });
+  registrar('enviou', (o.nome || 'Orçamento') + ' → ' + para);
 }
 
 function gravar(dados) {
   const tarefa = fila.then(async () => {
-    const b = writeBatch(db), agora = new Date().toISOString(), vistos = new Set();
+    const b = writeBatch(db), agora = new Date().toISOString(), vistos = new Set(), mudaram = [];
     let n = 0;
     for (const o of (dados && dados.orcamentos) || []) {
       if (!o || !o.id) continue;
@@ -121,15 +184,25 @@ function gravar(dados) {
       if (salvos.get(o.id) === j) continue;
       if (j.length > 900000) throw new Error('Orçamento grande demais para salvar: ' + (o.nome || o.id));
       b.set(doc(base(), 'orcamentos', o.id), { json: j, nome: String(o.nome || '').slice(0, 200), atualizadoEm: agora }); n++;
+      mudaram.push(o);
     }
     const apagar = [...salvos.keys()].filter(id => !vistos.has(id));
     apagar.forEach(id => { b.delete(doc(base(), 'orcamentos', id)); n++; });
-    b.set(base(), { email: auth.currentUser.email || '', atual: (dados && dados.atual) || null, catalogo: ((dados && dados.catalogo) || []).slice(0, 500).map(k => ({ id: String(k.id || ''), nome: String(k.nome || '').slice(0, 120), piso: Number(k.piso) || 0 })), excluidos: (dados && dados.excluidos) || {}, atualizadoEm: agora });
+    b.set(base(), { email: auth.currentUser.email || '', atual: (dados && dados.atual) || null, catalogo: ((dados && dados.catalogo) || []).slice(0, 500).map(k => ({ id: String(k.id || ''), nome: String(k.nome || '').slice(0, 120), piso: Number(k.piso) || 0 })), excluidos: (dados && dados.excluidos) || {}, atualizadoEm: agora, ultimoLogin });
     nuvem('Salvando…');
     await b.commit();
     for (const o of (dados && dados.orcamentos) || []) if (o && o.id) salvos.set(o.id, JSON.stringify(o));
+    const nomesApagados = apagar.map(id => { try { return JSON.parse(salvos.get(id)).nome; } catch (e) { return id; } });
     apagar.forEach(id => salvos.delete(id));
     nuvem('Salvo na sua conta');
+    const t = Date.now();
+    for (const o of mudaram) {
+      if (t - (registrados.get(o.id) || 0) < 15 * 60 * 1000) continue;   // no máximo um registro a cada 15 min por orçamento
+      registrados.set(o.id, t);
+      const cli = o.meta && o.meta.cliente ? ' (' + o.meta.cliente + ')' : '';
+      registrar('gravou', (o.nome || 'Orçamento') + cli);
+    }
+    nomesApagados.forEach(nm => registrar('excluiu', nm));
     return n;
   });
   fila = tarefa.catch(() => {});
@@ -151,7 +224,9 @@ window.addEventListener('message', async ev => {
   if (!m || m.canal !== 'gcos-area' || m.app !== 'precificacao') return;
   const responder = (ok, dados, msg) => f.contentWindow.postMessage({ canal: 'gcos-area', tipo: 'resposta', id: m.id, ok, dados, erro: msg }, '*');
   try {
-    if (m.tipo === 'ola') return responder(true, { usuario: auth.currentUser ? auth.currentUser.email : '' });
+    if (m.tipo === 'ola') return responder(true, { usuario: auth.currentUser ? auth.currentUser.email : '', admin: ADMIN });
+    if (m.tipo === 'admin-contas') { if (!ADMIN) throw new Error('Só para o administrador.'); return responder(true, await adminContas()); }
+    if (m.tipo === 'admin-enviar') { if (!ADMIN) throw new Error('Só para o administrador.'); await adminEnviar(m.dados); return responder(true, null); }
     if (m.tipo === 'ler') return responder(true, await ler());
     if (m.tipo === 'gravar') { await gravar(m.dados); return responder(true, null); }
     responder(false, null, 'Pedido desconhecido');
@@ -168,6 +243,9 @@ async function entrarNoApp(u) {
   tela('Abrindo…', 'Carregando a planilha de precificação.', false);
   try {
     const html = await abrirPacote();
+    ultimoLogin = new Date().toISOString();
+    try { await getDocs(query(contas(), limit(1))); ADMIN = true; } catch (e) { ADMIN = false; }   // só o administrador consegue listar as contas
+    registrar('acesso', u.email || '');
     $('quem').textContent = u.email || u.displayName || '';
     $('app').srcdoc = html;
     document.body.classList.add('dentro');

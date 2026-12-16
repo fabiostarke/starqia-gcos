@@ -152,7 +152,7 @@
       c.adic = Object.assign({ sim: false, pct: 0 }, c.adic || {});
       c.he = Object.assign({ sim: false, pct: 0.5, horas: 0 }, c.he || {});
       c.an = Object.assign({ sim: false, pct: 0.2, horas: 8 }, c.an || {});          // adicional noturno: horas por noite
-      c.intra = Object.assign({ horas: null }, c.intra || {});                       // intrajornada: null = 30 min por dia da escala
+      c.intra = Object.assign({ horas: null }, c.intra || {});                       // intrajornada: null = 1 h por dia (plantão) da escala
       c.outros = Array.isArray(c.outros) ? c.outros : [];
       if (!ESCALAS.includes(c.escala)) c.escala = '12x36';
     });
@@ -221,10 +221,10 @@
           `(${base})/jornada*(1+${pctTxt(c.he.pct)})*${n(c.he.horas)}`, 'qtd*valor'));
         rem.push(Lc(k + '_he_dsr', cod + '.5', `DSR sobre as horas extras — ${nome}`, k + '.qtd', `${k}_he.valor/dsr_uteis*dsr_descanso`, 'qtd*valor'));
       }
-      // hora extra 50% intrajornada: padrão 30 min por dia trabalhado na escala; horas informadas substituem o padrão
-      const hIntra = c.intra.horas == null || c.intra.horas === '' ? `0,5*${dias}` : n(c.intra.horas);
+      // hora extra 50% intrajornada: padrão 1 h por dia trabalhado (plantão) na escala; horas informadas substituem o padrão
+      const hIntra = c.intra.horas == null || c.intra.horas === '' ? dias : n(c.intra.horas);
       if (!(c.intra.horas != null && c.intra.horas !== '' && !Number(c.intra.horas))) {
-        rem.push(Lc(k + '_intra', cod + '.6', `Hora extra 50% intrajornada (${c.intra.horas == null || c.intra.horas === '' ? '30 min por dia da escala' : n(c.intra.horas) + ' h/mês'}) — ${nome}`, k + '.qtd',
+        rem.push(Lc(k + '_intra', cod + '.6', `Hora extra 50% intrajornada (${c.intra.horas == null || c.intra.horas === '' ? '1 h por dia da escala' : n(c.intra.horas) + ' h/mês'}) — ${nome}`, k + '.qtd',
           `(${base})/jornada*1,5*${hIntra}`, 'qtd*valor'));
       }
       c.outros.filter(o => rot(o.nome) || Number(o.valor)).forEach((o, j) => {
