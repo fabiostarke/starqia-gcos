@@ -8,6 +8,8 @@ Sistema de planilha de custos e formação de preço para contratos de portaria,
 
 ## O que tem
 
+**Orçamentos criados**: primeira aba, abre ao entrar. Lista todos os orçamentos da conta pelo nome do cliente (A–Z), com orçamento/serviço, regime, funcionários, valor mensal e data de alteração; busca e botões Abrir, Duplicar e Excluir. Ao gravar sem cliente, o sistema avisa e destaca o campo.
+
 **1 · Dados**: o usuário preenche só três partes e grava (há também gravação automática).
 - **I — Mão de obra**, por cargo: nome, salário bruto, quantidade, escala (12x36, 5x2, 6x1, 4x3), adicional (sim/não + %), hora extra (sim/não + % + horas/mês) e outros adicionais (nome + valor mensal).
 - **II — Benefícios**, por funcionário: vale-transporte (valor de 1 passagem; total = passagem × 2 × dias da escala no mês de 31 dias), auxílio-alimentação (valor diário × dias da escala), descontos do empregado (VT: % do salário-base, padrão 6%, limitado ao VT de cada funcionário; alimentação: % do auxílio ou R$ por dia, limitado ao auxílio), cesta básica, seguro de vida, plano de saúde, AGF/benefício sindical, PPR (valor do ano ÷ 12) e outros (nome + valor mensal).

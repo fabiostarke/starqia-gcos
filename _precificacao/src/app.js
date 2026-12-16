@@ -45,6 +45,7 @@
   }
 
   function toast(msg, ms) {
+    $$('.toast').forEach(x => x.remove());                       // um aviso por vez
     const t = h('div', { class: 'toast', role: 'status', text: msg });
     document.body.appendChild(t);
     setTimeout(() => t.remove(), ms || 2600);
@@ -212,8 +213,9 @@
   }
   function abas() {
     const d = atual();
-    const A = [['dados', '1 · Dados (I, II, III)'], ['orcamento', '2 · Precificação e Orçamento'], ['parametros', 'Parâmetros']];
-    return h('nav', { class: 'abas', role: 'tablist' }, d ? A.map(([id, t]) => h('button', { class: 'aba' + (S.aba === id ? ' on' : ''), role: 'tab', 'aria-selected': S.aba === id ? 'true' : 'false', dataAba: id, text: t })) : null);
+    const A = (S.lista.length ? [['lista', 'Orçamentos criados (' + S.lista.length + ')']] : [])
+      .concat(d ? [['dados', '1 · Dados (I, II, III)'], ['orcamento', '2 · Precificação e Orçamento'], ['parametros', 'Parâmetros']] : []);
+    return h('nav', { class: 'abas', role: 'tablist' }, A.map(([id, t]) => h('button', { class: 'aba' + (S.aba === id ? ' on' : '') + (id === 'lista' ? ' aba-lista' : ''), role: 'tab', 'aria-selected': S.aba === id ? 'true' : 'false', dataAba: id, text: t })));
   }
 
   // ───────────────────────── aba 1: dados ─────────────────────────
@@ -222,7 +224,7 @@
       h('h2', { text: 'Identificação' }),
       h('div', { class: 'grade g3' },
         rotulo('Nome do orçamento', campo('nome', 'txt')),
-        rotulo('Cliente', campo('meta.cliente', 'txt')),
+        rotulo('Cliente (identifica o orçamento)', campo('meta.cliente', 'txt', { placeholder: 'Nome do cliente' })),
         rotulo('Empresa proponente', campo('meta.empresa', 'txt')),
         rotulo('Serviço', campo('meta.servico', 'txt', { placeholder: 'Ex.: portaria 24h' })),
         rotulo('Local', campo('meta.local', 'txt')),
@@ -500,6 +502,49 @@
           campoParam(p)))))));
   }
 
+  // ───────────────────────── orçamentos criados ─────────────────────────
+  const cacheResumo = new Map();
+  function resumoDe(o) {
+    const k = o.id + '|' + o.atualizadoEm;
+    if (!cacheResumo.has(k)) {
+      let r = { total: NaN, func: NaN };
+      try { const c = E.calcular(O.gerar(o)); r = { total: c.valor('total_nota'), func: c.valor('funcionarios') }; } catch (e) { /* mostra — */ }
+      cacheResumo.set(k, r);
+    }
+    return cacheResumo.get(k);
+  }
+  const semAcento = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function abaLista() {
+    const itens = S.lista.slice().sort((a, b) => {
+      const ca = semAcento(a.meta.cliente), cb = semAcento(b.meta.cliente);
+      if (!ca !== !cb) return ca ? -1 : 1;                       // sem cliente vai para o fim
+      return ca.localeCompare(cb, 'pt-BR') || String(b.atualizadoEm).localeCompare(String(a.atualizadoEm));
+    });
+    const semCliente = itens.filter(o => !String(o.meta.cliente || '').trim()).length;
+    return h('div', { class: 'pag-lista' },
+      h('div', { class: 'lista-topo' },
+        h('h2', null, 'Orçamentos criados', h('small', { text: itens.length + (itens.length === 1 ? ' orçamento' : ' orçamentos') + ', por cliente' })),
+        h('input', { class: 'in busca', type: 'search', dataAcao: 'busca', placeholder: 'Buscar por cliente, orçamento ou serviço', 'aria-label': 'Buscar orçamento' }),
+        h('button', { class: 'bt prim', dataAcao: 'novo', text: '+ Novo orçamento' })),
+      semCliente ? h('p', { class: 'dica aviso-cli', text: semCliente + (semCliente === 1 ? ' orçamento está' : ' orçamentos estão') + ' sem o nome do cliente. Abra e preencha "Cliente" na aba 1 para identificá-lo.' }) : null,
+      h('div', { class: 'tab-lista', role: 'table' },
+        h('div', { class: 'lin lin-cab', role: 'row' }, ['Cliente', 'Orçamento / serviço', 'Regime', 'Func.', 'Valor mensal', 'Alterado em', ''].map(t => h('span', { role: 'columnheader', text: t }))),
+        itens.map(o => {
+          const r = resumoDe(o), cli = String(o.meta.cliente || '').trim();
+          return h('div', { class: 'lin' + (o.id === S.atualId ? ' atual' : ''), role: 'row', dataBusca: semAcento([cli, o.nome, o.meta.servico, o.meta.local].join(' ')) },
+            h('button', { class: 'cli', dataAcao: 'abrir', dataId: o.id, title: 'Abrir' }, cli ? h('b', { text: cli }) : h('i', { text: 'Cliente não informado' })),
+            h('span', { class: 'orc' }, h('span', { text: o.nome || 'Sem nome' }), o.meta.servico ? h('small', { text: o.meta.servico }) : null),
+            h('span', { class: 'reg', text: O.REGIMES[o.regime] || '' }),
+            h('span', { class: 'n', text: numBR(r.func) }),
+            h('span', { class: 'n val', text: moeda(r.total) }),
+            h('span', { class: 'dt', text: o.atualizadoEm ? new Date(o.atualizadoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '' }),
+            h('span', { class: 'acoes' },
+              h('button', { class: 'bt prim', dataAcao: 'abrir', dataId: o.id, text: 'Abrir' }),
+              h('button', { class: 'bt', dataAcao: 'duplicar', dataId: o.id, text: 'Duplicar' }),
+              h('button', { class: 'bt-x', dataAcao: 'excluir', dataId: o.id, title: 'Excluir', 'aria-label': 'Excluir ' + (cli || o.nome || 'orçamento'), text: '×' })));
+        })));
+  }
+
   // ───────────────────────── novo ─────────────────────────
   function abaNovo() {
     return h('div', { class: 'novo' },
@@ -522,8 +567,9 @@
     const app = $('#app');
     const foco = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.k : null;
     recalcular();
-    if (!atual() && S.aba !== 'novo') S.aba = 'novo';
-    const corpo = S.aba === 'novo' ? abaNovo() : S.aba === 'orcamento' ? abaOrcamento() : S.aba === 'parametros' ? abaParametros() : abaDados();
+    if (!atual() && S.aba !== 'novo' && S.aba !== 'lista') S.aba = 'novo';
+    if (S.aba === 'lista' && !S.lista.length) S.aba = 'novo';
+    const corpo = S.aba === 'lista' ? abaLista() : S.aba === 'novo' ? abaNovo() : S.aba === 'orcamento' ? abaOrcamento() : S.aba === 'parametros' ? abaParametros() : abaDados();
     app.replaceChildren(barra(), abas(), h('main', { class: 'corpo' + (S.aba === 'orcamento' ? ' corpo-orc' : '') }, corpo));
     mostrarStatus();
     if (foco) { const el = $(`[data-k="${foco}"]`); if (el) el.focus(); }
@@ -533,6 +579,12 @@
   function aoDigitar(ev) {
     const el = ev.target;
     const cam = el.dataset && el.dataset.k;
+    if (el.dataset && el.dataset.acao === 'busca') {
+      const t = semAcento(el.value).trim();
+      $$('.tab-lista .lin:not(.lin-cab)').forEach(l => { l.hidden = !!t && !l.dataset.busca.includes(t); });
+      return;
+    }
+    if (cam === 'meta.cliente') el.classList.remove('falta');
     if (!cam || !atual() || el.dataset.t === 'sel') return;
     escrever(cam, CAMPO[el.dataset.t] ? CAMPO[el.dataset.t].ler(el.value) : el.value);
     if (/^cargos\.\d+\.cargo$/.test(cam) && (!ev.inputType || ev.inputType === 'insertReplacementText')) aplicarPiso(cam, el);
@@ -588,14 +640,31 @@
       S.lista.push(o); S.atualId = o.id; S.aba = 'dados'; tocar(); render();
       toast('Modelo "' + o.nome + '" carregado. Ajuste os dados do cliente e grave.');
       const p = $('[data-k="meta.cliente"]'); if (p) p.focus();
-    } else if (a === 'duplicar' && d) {
-      const o = clone(d); o.id = O.uid('o'); o.nome = (d.nome || 'Orçamento') + ' (cópia)'; o.criadoEm = o.atualizadoEm = agora();
-      S.lista.push(o); S.atualId = o.id; tocar(); render(); toast('Cópia criada.');
-    } else if (a === 'excluir' && d) {
-      if (!confirm('Excluir o orçamento "' + (d.nome || 'Sem nome') + '"? Não dá para desfazer.')) return;
-      S.lista = S.lista.filter(o => o.id !== d.id); S.excluidos[d.id] = agora();
-      S.atualId = (S.lista[S.lista.length - 1] || {}).id || null; tocar(); render();
-    } else if (a === 'gravar') gravar(true);
+    } else if (a === 'abrir') {
+      S.atualId = el.dataset.id; S.aba = 'dados'; tocar(); render(); window.scrollTo(0, 0);
+    } else if ((a === 'duplicar' || a === 'excluir') && (el.dataset.id || d)) {
+      const alvo = el.dataset.id ? S.lista.find(o => o.id === el.dataset.id) : d;
+      if (!alvo) return;
+      const rotuloAlvo = (alvo.meta.cliente ? alvo.meta.cliente + ' — ' : '') + (alvo.nome || 'Sem nome');
+      if (a === 'duplicar') {
+        const o = clone(alvo); o.id = O.uid('o'); o.nome = (alvo.nome || 'Orçamento') + ' (cópia)'; o.criadoEm = o.atualizadoEm = agora();
+        S.lista.push(o); S.atualId = o.id; if (!el.dataset.id) S.aba = 'dados'; tocar(); render(); toast('Cópia criada: ' + o.nome);
+      } else {
+        if (!confirm('Excluir o orçamento "' + rotuloAlvo + '"? Não dá para desfazer.')) return;
+        S.lista = S.lista.filter(o => o.id !== alvo.id); S.excluidos[alvo.id] = agora();
+        if (S.atualId === alvo.id) S.atualId = (S.lista[S.lista.length - 1] || {}).id || null;
+        tocar(); render(); toast('Orçamento excluído.');
+      }
+    } else if (a === 'gravar') {
+      const semCli = d && !String(d.meta.cliente || '').trim();
+      if (semCli) registrarCargos();   // o cadastro de cargos e salários é atualizado do mesmo jeito
+      gravar(!semCli);
+      if (semCli) {
+        toast('Gravado, mas falta o nome do cliente: preencha "Cliente" para identificar o orçamento em "Orçamentos criados".', 5000);
+        if (S.aba !== 'dados') { S.aba = 'dados'; render(); }
+        const c = $('[data-k="meta.cliente"]'); if (c) { c.focus(); c.classList.add('falta'); }
+      }
+    }
     else if (a === 'add-cargo') { d.cargos.push(O.novoCargo()); tocar(); render(); const ins = $$('[data-k$=".cargo"]'); if (ins.length) ins[ins.length - 1].focus(); }
     else if (a === 'rem-cargo') {
       const c = d.cargos[+el.dataset.i];
@@ -660,7 +729,7 @@
     } catch (e) {
       S.status = 'Não foi possível carregar: ' + e.message; S.statusErro = true;
     }
-    S.aba = S.atualId ? 'dados' : 'novo';
+    S.aba = S.lista.length ? 'lista' : 'novo';
     render();
   }
   iniciar();
