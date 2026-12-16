@@ -62,6 +62,7 @@
   const CAMPO = {
     moeda: { ler: lerNum, mostrar: v => (Number(v) ? NF2.format(Number(v)) : '') },
     pct: { ler: s => lerNum(s) / 100, mostrar: v => (v || v === 0 ? NFx.format(Math.round(Number(v) * 1e6) / 1e4) : '') },
+    pctv: { ler: s => lerNum(s) / 100, mostrar: v => (Number(v) ? NFx.format(Math.round(Number(v) * 1e6) / 1e4) : '') },   // 0 = vazio
     num: { ler: lerNum, mostrar: v => (v || v === 0 ? NFx.format(Number(v)) : '') },
     int: { ler: s => Math.round(lerNum(s)), mostrar: v => (v || v === 0 ? String(Math.round(Number(v))) : '') },
     txt: { ler: s => String(s), mostrar: v => (v == null ? '' : String(v)) },
@@ -336,9 +337,26 @@
       h('button', { class: 'bt largo', dataAba: 'orcamento', text: 'Ver precificação →' }));
   }
 
+  // Margem de lucro e alíquota do DAS: preenchidas na aba 1 (saem de Parâmetros)
+  const NA_ABA_1 = ['pct_lucro', 'aliquota_informada'];
+  function precoTributo() {
+    const d = atual(), simples = d.regime === 'simples';
+    const dasTabela = (() => { const p = d.params; if (!simples) return NaN; const r = Number(p.rbt12) || 0; if (!r) return NaN;
+      const nom = val('aliq_nominal'), ded = val('parcela_deduzir'); return ok(nom) && ok(ded) ? (r * nom - ded) / r : NaN; })();
+    return h('section', { class: 'cartao' },
+      h('h2', null, 'Margem e tributo', h('small', { text: simples ? 'lucro e alíquota do Simples Nacional' : 'lucro do contrato' })),
+      h('div', { class: 'grade g3' },
+        rotulo('Margem de lucro (%)', campo('params.pct_lucro', 'pct')),
+        simples ? rotulo('Alíquota efetiva do DAS (%)', campo('params.aliquota_informada', 'pctv', { placeholder: ok(dasTabela) ? 'tabela: ' + pct2(dasTabela) : '' })) : null,
+        h('div', { class: 'campo' }, h('span', { class: 'rot', text: 'Lucro no mês' }), h('b', { class: 'valor-fixo', dataVal: 'lucro', text: moeda(val('lucro')) }))),
+      h('p', { class: 'dica', text: simples
+        ? 'Margem sobre o custo direto e os custos indiretos. DAS: informe a alíquota efetiva do último PGDAS-D; em branco, o sistema usa a tabela do Anexo pela receita dos últimos 12 meses (Parâmetros).'
+        : 'Margem sobre o custo direto e os custos indiretos. Os tributos do regime normal ficam em Parâmetros.' }));
+  }
+
   function abaDados() {
     return h('div', { class: 'grade-pag' },
-      h('div', { class: 'col' }, cabecalho(), parteI(), parteII(), parteIII(),
+      h('div', { class: 'col' }, cabecalho(), parteI(), parteII(), parteIII(), precoTributo(),
         h('div', { class: 'acoes-fim' },
           h('button', { class: 'bt prim', dataAcao: 'gravar', text: 'Gravar' }),
           h('button', { class: 'bt', dataAba: 'orcamento', text: 'Ver precificação e orçamento →' }))),
@@ -419,7 +437,7 @@
   function abaParametros() {
     const d = atual();
     const grupos = [];
-    O.PARAMS.filter(p => O.doRegime(p, d.regime) && !p.calc).forEach(p => {
+    O.PARAMS.filter(p => O.doRegime(p, d.regime) && !p.calc && !NA_ABA_1.includes(p.nome)).forEach(p => {
       let g = grupos.find(x => x.g === p.g);
       if (!g) grupos.push(g = { g: p.g, itens: [] });
       g.itens.push(p);
