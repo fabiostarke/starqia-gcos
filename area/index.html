@@ -75,19 +75,94 @@ iframe{border:0;width:100%;height:100%;background:#fff}
 var PEPPER="starqia-gcos-area/v1:";
 var S=crypto.subtle, enc=new TextEncoder();
 var $=function(i){return document.getElementById(i)};
-var state=null;
+var state=null, ufile="", atual=null;
 function b64(s){var b=atob(s),u=new Uint8Array(b.length);for(var i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u}
 function hex(buf){return Array.from(new Uint8Array(buf)).map(function(x){return x.toString(16).padStart(2,"0")}).join("")}
 async function userFile(u){var h=await S.digest("SHA-256",enc.encode(PEPPER+u.trim().toLowerCase().normalize("NFC")));return "u-"+hex(h).slice(0,32)+".json"}
 async function open(user,pass){
-  var r=await fetch(await userFile(user),{cache:"no-store"});
+  var uf=await userFile(user);
+  var r=await fetch(uf,{cache:"no-store"});
   if(!r.ok) throw 0;
   var v=await r.json();
   var base=await S.importKey("raw",enc.encode(pass.normalize("NFC")),"PBKDF2",false,["deriveKey"]);
   var key=await S.deriveKey({name:"PBKDF2",salt:b64(v.salt),iterations:v.iter,hash:"SHA-256"},base,{name:"AES-GCM",length:256},false,["decrypt"]);
   var pt=await S.decrypt({name:"AES-GCM",iv:b64(v.iv)},key,b64(v.ct));
+  ufile=uf;
   return JSON.parse(new TextDecoder().decode(pt));
 }
+/* ── Dados dos aplicativos (ex.: Precificação) ──────────────────────────
+   O documento roda num iframe isolado, sem localStorage. Ele pede para a
+   área ler/gravar por postMessage. A área guarda cifrado (AES-GCM, chave do
+   registro do usuário) no localStorage deste site e, se o registro tiver
+   "nuvem" {url, chave}, sincroniza com o Apps Script STARQIA Orçamentos
+   (coleção própria por aplicativo). */
+function u8b64(u){var s="";for(var i=0;i<u.length;i++)s+=String.fromCharCode(u[i]);return btoa(s)}
+function chaveLocal(d){return "gcos-area:"+ufile.replace(/\.json$/,"")+":"+(d.app||d.file)}
+async function chaveDados(d){return S.importKey("raw",b64(d.skey||d.key),"AES-GCM",false,["encrypt","decrypt"])}
+async function lerLocal(d){
+  var t=localStorage.getItem(chaveLocal(d)); if(!t) return null;
+  var o=JSON.parse(t), k=await chaveDados(d);
+  var pt=await S.decrypt({name:"AES-GCM",iv:b64(o.iv)},k,b64(o.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+async function gravarLocal(d,dados){
+  var iv=crypto.getRandomValues(new Uint8Array(12)), k=await chaveDados(d);
+  var ct=new Uint8Array(await S.encrypt({name:"AES-GCM",iv:iv},k,enc.encode(JSON.stringify(dados))));
+  localStorage.setItem(chaveLocal(d),JSON.stringify({iv:u8b64(iv),ct:u8b64(ct)}));
+}
+var nuvemOk=false, nuvemTimer=null, nuvemPend=null;
+function avisar(txt){var f=$("viewer").querySelector("iframe"); if(f&&f.contentWindow) f.contentWindow.postMessage({canal:"gcos-area",tipo:"status",texto:txt},"*")}
+async function nuvem(d,corpo){
+  var r=await fetch(d.nuvem.url,{method:"POST",headers:{"Content-Type":"text/plain;charset=UTF-8"},body:JSON.stringify(Object.assign({chave:d.nuvem.chave,colecao:d.app},corpo))});
+  var j=await r.json(); if(!j.ok) throw new Error(j.erro||"nuvem");
+  if(j.colecao!==d.app) throw new Error("script sem coleções");
+  return j;
+}
+function juntar(a,b){
+  var exc=Object.assign({},a.excluidos||{},b.excluidos||{}), m={};
+  (a.orcamentos||[]).concat(b.orcamentos||[]).forEach(function(o){if(!o||!o.id)return;var x=m[o.id];if(!x||String(o.atualizadoEm||"")>=String(x.atualizadoEm||""))m[o.id]=o});
+  Object.keys(exc).forEach(function(id){var o=m[id];if(o&&String(o.atualizadoEm||"")<=String(exc[id]))delete m[id]});
+  return Object.assign({},a,b,{orcamentos:Object.keys(m).map(function(k){return m[k]}),excluidos:exc});
+}
+async function lerDados(d){
+  var local=null; try{local=await lerLocal(d)}catch(e){local=null}
+  nuvemOk=false;
+  if(d.nuvem&&d.nuvem.url&&d.nuvem.chave){
+    try{
+      var j=await nuvem(d,{acao:"carregar"});
+      nuvemOk=true;
+      var junto=juntar({orcamentos:j.contratos,excluidos:j.excluidos},local||{});
+      await gravarLocal(d,junto);
+      setTimeout(function(){avisar("Nuvem: sincronizada")},300);
+      return junto;
+    }catch(e){setTimeout(function(){avisar("Nuvem indisponível: dados deste navegador")},300)}
+  }
+  return local;
+}
+async function gravarDados(d,dados){
+  await gravarLocal(d,dados);
+  if(!nuvemOk) return;
+  nuvemPend=dados; clearTimeout(nuvemTimer);
+  nuvemTimer=setTimeout(async function(){
+    var x=nuvemPend; nuvemPend=null; if(!x) return;
+    try{await nuvem(d,{acao:"salvar",contratos:x.orcamentos||[],excluidos:x.excluidos||{}});avisar("Nuvem: salva às "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}))}
+    catch(e){avisar("Nuvem: falhou ("+e.message+"); salvo neste navegador")}
+  },1500);
+}
+window.addEventListener("message",async function(ev){
+  var f=$("viewer").querySelector("iframe");
+  if(!f||ev.source!==f.contentWindow||!state||!atual) return;
+  var m=ev.data; if(!m||m.canal!=="gcos-area"||m.tipo==="resposta"||m.tipo==="status") return;
+  var d=atual;
+  function resp(ok,dados,erro){f.contentWindow.postMessage({canal:"gcos-area",tipo:"resposta",id:m.id,ok:ok,dados:dados,erro:erro},"*")}
+  if(!d.app){resp(false,null,"documento sem dados");return}
+  try{
+    if(m.tipo==="ola") resp(true,{usuario:state.name});
+    else if(m.tipo==="ler") resp(true,await lerDados(d));
+    else if(m.tipo==="gravar") {await gravarDados(d,m.dados); resp(true,null);}
+    else resp(false,null,"pedido desconhecido");
+  }catch(e){resp(false,null,String(e&&e.message||e))}
+});
 async function loadDoc(d){
   var r=await fetch(d.file,{cache:"no-store"}); if(!r.ok) throw 0;
   var buf=new Uint8Array(await r.arrayBuffer());
@@ -97,15 +172,17 @@ async function loadDoc(d){
   return await new Response(stream).text();
 }
 function showList(){
+  atual=null;
   $("viewer").innerHTML="";$("viewer").style.display="none";$("list").style.display="block";$("docs").style.display="none";
 }
 async function showDoc(d){
+  atual=d;
   $("list").style.display="none";$("viewer").style.display="block";$("docs").style.display=state.docs.length>1?"inline-block":"none";
   $("viewer").innerHTML='<p class="loading">Abrindo documento…</p>';
   try{
     var html=await loadDoc(d);
     var f=document.createElement("iframe");
-    f.title=d.title; f.setAttribute("sandbox","allow-scripts allow-popups allow-modals allow-downloads"); f.srcdoc=html;
+    f.title=d.title; f.setAttribute("sandbox","allow-scripts allow-popups allow-modals allow-downloads allow-forms"); f.srcdoc=html;
     $("viewer").innerHTML="";$("viewer").appendChild(f);
     document.title=d.title+" | Área do cliente";
   }catch(e){$("viewer").innerHTML='<p class="loading">Não foi possível abrir o documento. Recarregue a página e tente de novo.</p>'}
@@ -129,7 +206,7 @@ $("f").addEventListener("submit",async function(ev){
   catch(e){ await new Promise(function(r){setTimeout(r,600)}); $("e").textContent="Usuário ou senha inválidos."; }
   $("go").disabled=false;$("go").textContent="Entrar";
 });
-$("out").onclick=function(){ state=null; showList(); location.replace(location.pathname); };
+$("out").onclick=function(){ state=null; ufile=""; showList(); location.replace(location.pathname); };
 $("docs").onclick=showList;
 if(!window.crypto||!crypto.subtle||typeof DecompressionStream==="undefined"){$("e").textContent="Navegador sem suporte. Use uma versão atual do Chrome, Edge, Safari ou Firefox."}
 })();
