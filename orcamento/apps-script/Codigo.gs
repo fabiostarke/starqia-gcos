@@ -71,8 +71,7 @@ function doPost(e) {
     const req = JSON.parse(e.postData.contents);
     const emp = empresaPorChave_(req.chave);
     if (!emp) out = { ok: false, erro: 'chave' };
-    else if (req.colecao != null && !colecaoValida_(req.colecao)) out = { ok: false, erro: 'colecao' };
-    else if (req.acao === 'carregar') out = carregar_(emp, req.colecao);
+    else if (req.acao === 'carregar') out = carregar_(emp);
     else if (req.acao === 'salvar') out = salvar_(emp, req);
     else if (req.acao === 'pdf') out = salvarPdf_(emp, req);
     else out = { ok: false, erro: 'acao' };
@@ -109,26 +108,17 @@ function pasta_(emp) { return DriveApp.getFolderById(emp.pastaId); }
 function subpasta_(emp, nome) { const f = pasta_(emp); const it = f.getFoldersByName(nome); return it.hasNext() ? it.next() : f.createFolder(nome); }
 function arquivo_(pasta, nome) { const it = pasta.getFilesByName(nome); return it.hasNext() ? it.next() : null; }
 
-/**
- * Coleções: cada ferramenta grava num arquivo próprio da pasta da empresa.
- *   (sem coleção)      → dados.json              (formação de preço / acompanhamento – /orcamento/)
- *   colecao 'precificacao' → dados-precificacao.json (sistema de precificação da Área do cliente)
- * As respostas repetem "colecao" para o cliente confirmar que este script já entende coleções.
- */
-function colecaoValida_(c) { return /^[a-z0-9-]{1,30}$/.test(String(c)); }
-function nomeDados_(colecao) { return colecao ? 'dados-' + colecao + '.json' : 'dados.json'; }
-
-function lerDados_(emp, colecao) {
-  const a = arquivo_(pasta_(emp), nomeDados_(colecao));
+function lerDados_(emp) {
+  const a = arquivo_(pasta_(emp), 'dados.json');
   if (!a) return { contratos: [], excluidos: {}, atualizadoEm: null };
   const d = JSON.parse(a.getBlob().getDataAsString('UTF-8'));
   d.contratos = d.contratos || []; d.excluidos = d.excluidos || {};
   return d;
 }
 
-function carregar_(emp, colecao) {
-  const d = lerDados_(emp, colecao);
-  return { ok: true, empresa: emp.nome, colecao: colecao || null, contratos: d.contratos, excluidos: d.excluidos, atualizadoEm: d.atualizadoEm };
+function carregar_(emp) {
+  const d = lerDados_(emp);
+  return { ok: true, empresa: emp.nome, contratos: d.contratos, excluidos: d.excluidos, atualizadoEm: d.atualizadoEm };
 }
 
 /**
@@ -139,8 +129,7 @@ function salvar_(emp, req) {
   const lock = LockService.getScriptLock();
   lock.waitLock(20000);
   try {
-    const colecao = req.colecao || null;
-    const d = lerDados_(emp, colecao);
+    const d = lerDados_(emp);
     const exc = Object.assign({}, d.excluidos, req.excluidos || {});
     const mapa = {};
     d.contratos.forEach(c => { mapa[c.id] = c; });
@@ -154,18 +143,18 @@ function salvar_(emp, req) {
     const novo = { empresa: emp.nome, contratos, excluidos: exc, atualizadoEm: new Date().toISOString() };
     const txt = JSON.stringify(novo);
     const pasta = pasta_(emp);
-    const a = arquivo_(pasta, nomeDados_(colecao));
-    if (a) a.setContent(txt); else pasta.createFile(nomeDados_(colecao), txt, MimeType.PLAIN_TEXT);
-    backupDiario_(emp, txt, colecao);
-    if (req.planilha && !colecao) { try { atualizarPlanilha_(emp, req.planilha); } catch (err) { console.warn('planilha: ' + err); } }
-    return { ok: true, empresa: emp.nome, colecao, contratos, excluidos: exc, atualizadoEm: novo.atualizadoEm };
+    const a = arquivo_(pasta, 'dados.json');
+    if (a) a.setContent(txt); else pasta.createFile('dados.json', txt, MimeType.PLAIN_TEXT);
+    backupDiario_(emp, txt);
+    if (req.planilha) { try { atualizarPlanilha_(emp, req.planilha); } catch (err) { console.warn('planilha: ' + err); } }
+    return { ok: true, empresa: emp.nome, contratos, excluidos: exc, atualizadoEm: novo.atualizadoEm };
   } finally {
     lock.releaseLock();
   }
 }
 
-function backupDiario_(emp, txt, colecao) {
-  const nome = (colecao ? 'dados-' + colecao + '_' : 'dados_') + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd') + '.json';
+function backupDiario_(emp, txt) {
+  const nome = 'dados_' + Utilities.formatDate(new Date(), 'America/Sao_Paulo', 'yyyy-MM-dd') + '.json';
   const pasta = subpasta_(emp, 'Backups');
   const a = arquivo_(pasta, nome);
   if (a) a.setContent(txt); else pasta.createFile(nome, txt, MimeType.PLAIN_TEXT);

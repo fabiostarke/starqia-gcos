@@ -1,8 +1,10 @@
-# Precificação de contratos (Área do cliente)
+# Precificação de contratos
 
-Sistema de planilha de custos e formação de preço para contratos de portaria, ronda, vigilância e limpeza, publicado **só dentro da Área do cliente** (`https://gcos.starqia.com/area/`, com login e senha). Nasceu da planilha *MODELO ORÇAMENTO PORTARIA E RONDA* (Módulos 1 a 5 + retenções) e foi ampliado.
+Sistema de planilha de custos e formação de preço para contratos de portaria, ronda, vigilância e limpeza. Nasceu da planilha *MODELO ORÇAMENTO PORTARIA E RONDA* (Módulos 1 a 5 + retenções) e foi ampliado.
 
-> A pasta começa com `_`, então o GitHub Pages (Jekyll) **não publica** estes arquivos. No site vai apenas o pacote cifrado `area/d-<id>.bin`.
+**Acesso:** `https://gcos.starqia.com/precificacao/#<chave>`, sem senha. Só abre com o link completo, porque o sistema vai cifrado no site (`precificacao/app.bin`) e a chave fica depois do `#`, parte que o navegador nunca envia a servidor. Quem tem o link entra com a **conta Google**, e os orçamentos ficam salvos na conta dela, no Firestore do projeto `starqia-painel`, em `precificacao/{acesso}/contas/{uid}`. As regras do Firestore (repo `starqia-painel-leads`, `firestore.rules`) só aceitam o código de acesso do link atual, e cada conta só lê e grava os próprios orçamentos.
+
+> Os fontes ficam em `_precificacao/`. Pasta que começa com `_` não é publicada pelo GitHub Pages (Jekyll).
 
 ## O que tem
 
@@ -20,30 +22,24 @@ Sistema de planilha de custos e formação de preço para contratos de portaria,
 | `src/modelos.js` | Modelos Simples Nacional, Regime normal e Em branco |
 | `src/app.js`, `src/app.css`, `src/index.html` | Interface |
 | `test/engine.test.mjs` | Testes (inclui a prova de que o modelo Simples reproduz a aba *VENDAS ORÇAMENTO PORTARIA + RONDA*: R$ 23.796,52) |
-| `ferramentas/area.mjs` | Montar, cifrar e publicar; cadastrar usuários da área |
+| `ferramentas/publicar.mjs` | Montar, cifrar e publicar; mostrar ou trocar o link de acesso |
 | `ferramentas/servidor.mjs` | Servidor local para testar o site |
-| `privado/` | **Fora do git.** `chaves.json` (chave do pacote cifrado) e `usuarios.json` (lista de logins, sem senha) |
+| `privado/` | **Fora do git.** `chaves.json`, com a chave do link |
+| `../precificacao/index.html` | Página pública: lê a chave do link, faz o login Google, abre o sistema num iframe isolado e grava no Firestore |
 
 ## Comandos (na raiz do repositório)
 
 ```powershell
-node --test _precificacao/test/engine.test.mjs      # testes
-node _precificacao/ferramentas/area.mjs montar      # gera _precificacao/dist/precificacao.html (abrir no navegador para testar)
-node _precificacao/ferramentas/area.mjs publicar    # monta + cifra em area/d-<id>.bin
-node _precificacao/ferramentas/area.mjs usuario     # cria/atualiza um login e dá acesso à Precificação
-node _precificacao/ferramentas/area.mjs remover <login>
-node _precificacao/ferramentas/servidor.mjs         # http://localhost:5190/area/
+node --test _precificacao/test/engine.test.mjs        # testes
+node _precificacao/ferramentas/publicar.mjs montar    # gera _precificacao/dist/precificacao.html (abre direto no navegador, sem login, dados no navegador)
+node _precificacao/ferramentas/publicar.mjs publicar  # monta, cifra em precificacao/app.bin e mostra o link
+node _precificacao/ferramentas/publicar.mjs link      # mostra o link atual
+node _precificacao/ferramentas/publicar.mjs novo-link # troca a chave: o link antigo para de abrir
+node _precificacao/ferramentas/servidor.mjs           # http://localhost:5190/precificacao/#<chave>
 ```
 
-Depois de `publicar` ou `usuario`: commit e push para valer no site.
+Depois de `publicar`, faça commit e push para valer no site.
 
-- **Guarde uma cópia de `privado/chaves.json`** (ex.: no Drive, pasta restrita). Sem ela, republicar gera chave nova e todos os usuários precisam ser recadastrados.
-- `usuario` com um login que já existe pede a **senha atual** e mantém os outros documentos dele; sem a senha, não altera nada.
-- A senha é digitada no terminal (não aparece e não é gravada). O registro do usuário fica cifrado (PBKDF2 600 mil iterações + AES-256-GCM).
-
-## Onde ficam os orçamentos
-
-O aplicativo roda num iframe isolado dentro da área; a página da área guarda os dados por ele:
-
-1. **No navegador**, cifrados com a chave do usuário (`localStorage` do site). Use *Exportar* para ter cópia em arquivo.
-2. **No Google Drive (opcional)**: se o login tiver a chave de uma empresa do Apps Script *STARQIA Orçamentos* (pergunta feita pelo comando `usuario`), os orçamentos ficam em `dados-precificacao.json` na pasta da empresa, separados dos contratos da ferramenta `/orcamento/`. Requer o `Codigo.gs` com suporte a coleções publicado como **nova versão** (Implantar › Gerenciar implantações › editar › Nova versão). Se o script antigo responder, a área percebe que ele não entende coleções e **não grava** nada no Drive.
+- **Trocar o link** (ex.: alguém não deve mais acessar): rode `novo-link`, troque o código de acesso em `starqia-painel-leads/firestore.rules` pelo novo, publique as regras (`npx firebase deploy --only firestore:rules --project starqia-painel`) e faça o push do site. Os orçamentos gravados com o código antigo continuam no Firestore, mas ninguém mais os lê pelo site.
+- **Guarde uma cópia de `privado/chaves.json`.** Sem ela, o próximo `publicar` gera chave nova, e aí é preciso trocar o link.
+- O login Google só funciona nos domínios autorizados do Firebase (Authentication › Settings › Authorized domains): `gcos.starqia.com` e `localhost`.

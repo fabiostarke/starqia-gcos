@@ -893,7 +893,7 @@
         S.excluidos = d.excluidos || {};
         S.atualId = S.lista.some(x => x.id === d.atual) ? d.atual : (S.lista[S.lista.length - 1] || {}).id || null;
       }
-      S.status = Armazem.modo === 'area' ? 'Dados carregados' : Armazem.modo === 'local' ? 'Dados neste navegador' : 'Sem armazenamento';
+      S.status = Armazem.modo === 'area' ? 'Dados da sua conta' : Armazem.modo === 'local' ? 'Dados neste navegador' : 'Sem armazenamento';
     } catch (e) {
       S.status = 'Não foi possível carregar: ' + e.message; S.statusErro = true;
     }

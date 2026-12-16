@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Precificação | STARQIA.GCOS</title>
+<style>
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;background:#0d0b05;color:#f4f1e8;font:15px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif}
+.marca{font-weight:800;letter-spacing:.04em}.marca b{color:#19d46b;font-weight:700;font-size:.8em;margin-left:4px}
+#tela{min-height:100%;display:flex;align-items:center;justify-content:center;padding:24px}
+.cartao{width:100%;max-width:400px;background:#17140c;border:1px solid #2b2618;border-radius:14px;padding:28px}
+.cartao h1{font-size:20px;margin:18px 0 6px}
+.cartao p{color:#bdb6a3;margin:0 0 18px;font-size:14px}
+.sobre{font:600 11px/1 ui-monospace,monospace;color:#19d46b;letter-spacing:.12em;text-transform:uppercase;margin-top:14px}
+button{font:inherit;cursor:pointer;border-radius:8px}
+.google{width:100%;display:flex;align-items:center;justify-content:center;gap:10px;background:#fff;color:#1f1f1f;border:0;padding:12px 16px;font-weight:600}
+.google:hover{background:#f1f1f1}.google:disabled{opacity:.6;cursor:wait}
+.google svg{width:18px;height:18px}
+.erro{color:#ff8a7a;font-size:13px;margin-top:12px;min-height:1em}
+.rodape{margin-top:22px;font-size:12px;color:#8d8775}.rodape a{color:#8d8775}
+#topo{display:none;height:44px;align-items:center;gap:12px;padding:0 14px;background:#0d0b05;border-bottom:1px solid #2b2618}
+#topo .esp{flex:1}#topo .quem{font-size:13px;color:#bdb6a3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#topo .nuvem{font-size:12px;color:#8d8775;white-space:nowrap}
+#topo button{background:transparent;color:#f4f1e8;border:1px solid #3a3424;padding:5px 12px;font-size:12px;font-weight:700;letter-spacing:.05em}
+#app{display:none;width:100%;height:calc(100% - 44px);border:0;background:#f6f6f2}
+body.dentro{overflow:hidden}body.dentro #tela{display:none}body.dentro #topo{display:flex}body.dentro #app{display:block}
+@media (max-width:560px){#topo .nuvem{display:none}}
+</style>
+</head>
+<body>
+<div id="tela">
+  <div class="cartao">
+    <div class="marca">STARQIA<b>.GCOS</b></div>
+    <div class="sobre">Precificação de contratos</div>
+    <h1 id="titulo">Acesso restrito</h1>
+    <p id="texto">Carregando…</p>
+    <button class="google" id="entrar" type="button" hidden>
+      <svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.5H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 12.9 4 4 12.9 4 24s8.9 20 20 20 20-8.9 20-20c0-1.3-.1-2.4-.4-3.5z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 7.9 3.1l5.7-5.7C34 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.5H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C37 39.2 44 34 44 24c0-1.3-.1-2.4-.4-3.5z"/></svg>
+      Entrar com Google
+    </button>
+    <div class="erro" id="erro" role="alert"></div>
+    <div class="rodape"><a href="/">← Voltar ao site</a></div>
+  </div>
+</div>
+<div id="topo">
+  <span class="marca">STARQIA<b>.GCOS</b></span>
+  <span class="esp"></span>
+  <span class="nuvem" id="nuvem"></span>
+  <span class="quem" id="quem"></span>
+  <button type="button" id="sair">SAIR</button>
+</div>
+<iframe id="app" title="Precificação de contratos" sandbox="allow-scripts allow-popups allow-modals allow-downloads allow-forms"></iframe>
+
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-app.js';
+import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signInWithRedirect, signOut } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-auth.js';
+import { getFirestore, doc, getDoc, getDocs, collection, writeBatch } from 'https://www.gstatic.com/firebasejs/12.7.0/firebase-firestore-lite.js';
+
+// Configuração pública do app web do projeto starqia-painel (não é segredo; a proteção está nas regras do Firestore).
+const fb = initializeApp({
+  apiKey: 'AIzaSyC8TroaDtc-oiWvLY7My4CkEJQka1F0XKM',
+  authDomain: 'starqia-painel.firebaseapp.com',
+  projectId: 'starqia-painel',
+  appId: '1:393611171390:web:a563d25cffa3278223636f',
+});
+const auth = getAuth(fb);
+const db = getFirestore(fb);
+const $ = id => document.getElementById(id);
+
+// ── chave do link (depois do "#": o navegador nunca a envia a servidor) ──
+const CHAVE = (location.hash || '').replace(/^#(k=)?/, '').trim();
+const chaveValida = /^[A-Za-z0-9_-]{43}$/.test(CHAVE);
+let ACESSO = '';
+
+function tela(titulo, texto, comBotao) {
+  document.body.classList.remove('dentro');
+  $('titulo').textContent = titulo; $('texto').textContent = texto; $('entrar').hidden = !comBotao;
+}
+function erro(msg) { $('erro').textContent = msg || ''; }
+const hex = buf => [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+function deB64url(s) { s = s.replace(/-/g, '+').replace(/_/g, '/'); while (s.length % 4) s += '='; return Uint8Array.from(atob(s), c => c.charCodeAt(0)); }
+
+async function abrirPacote() {
+  const r = await fetch('app.bin', { cache: 'no-cache' });
+  if (!r.ok) throw new Error('Sistema indisponível (' + r.status + ').');
+  const b = new Uint8Array(await r.arrayBuffer());
+  const k = await crypto.subtle.importKey('raw', deB64url(CHAVE), 'AES-GCM', false, ['decrypt']);
+  let pt;
+  try { pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, k, b.slice(12)); }
+  catch (e) { throw new Error('Este link não é mais válido. Peça um link novo à STARQIA.'); }
+  return new Response(new Blob([pt]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+}
+
+// ── dados: precificacao/{acesso}/contas/{uid} + subcoleção orcamentos/{id} ──
+let salvos = new Map();        // id → JSON gravado (para gravar só o que mudou)
+let fila = Promise.resolve();
+const base = () => doc(db, 'precificacao', ACESSO, 'contas', auth.currentUser.uid);
+function nuvem(t) { $('nuvem').textContent = t || ''; }
+
+async function ler() {
+  const [d, q] = await Promise.all([getDoc(base()), getDocs(collection(base(), 'orcamentos'))]);
+  salvos = new Map();
+  const orcamentos = [];
+  q.forEach(s => { const j = s.get('json'); if (typeof j !== 'string') return; salvos.set(s.id, j); try { orcamentos.push(JSON.parse(j)); } catch (e) { /* ignora */ } });
+  const m = d.exists() ? d.data() : {};
+  nuvem('Salvo na sua conta');
+  return { versao: 1, app: 'gcos-precificacao', orcamentos, excluidos: m.excluidos || {}, atual: m.atual || null };
+}
+
+function gravar(dados) {
+  const tarefa = fila.then(async () => {
+    const b = writeBatch(db), agora = new Date().toISOString(), vistos = new Set();
+    let n = 0;
+    for (const o of (dados && dados.orcamentos) || []) {
+      if (!o || !o.id) continue;
+      vistos.add(o.id);
+      const j = JSON.stringify(o);
+      if (salvos.get(o.id) === j) continue;
+      if (j.length > 900000) throw new Error('Orçamento grande demais para salvar: ' + (o.nome || o.id));
+      b.set(doc(base(), 'orcamentos', o.id), { json: j, nome: String(o.nome || '').slice(0, 200), atualizadoEm: agora }); n++;
+    }
+    const apagar = [...salvos.keys()].filter(id => !vistos.has(id));
+    apagar.forEach(id => { b.delete(doc(base(), 'orcamentos', id)); n++; });
+    b.set(base(), { email: auth.currentUser.email || '', atual: (dados && dados.atual) || null, excluidos: (dados && dados.excluidos) || {}, atualizadoEm: agora });
+    nuvem('Salvando…');
+    await b.commit();
+    for (const o of (dados && dados.orcamentos) || []) if (o && o.id) salvos.set(o.id, JSON.stringify(o));
+    apagar.forEach(id => salvos.delete(id));
+    nuvem('Salvo na sua conta');
+    return n;
+  });
+  fila = tarefa.catch(() => {});
+  return tarefa;
+}
+
+function traduzir(e) {
+  const c = (e && e.code) || '';
+  if (c.includes('permission-denied')) return 'Acesso negado: este link não está liberado. Peça um link novo à STARQIA.';
+  if (c.includes('unavailable') || c.includes('network')) return 'Sem conexão com a nuvem. Tente de novo em instantes.';
+  return (e && e.message) || 'Falha inesperada';
+}
+
+// ── ponte com o aplicativo (iframe isolado) ──
+window.addEventListener('message', async ev => {
+  const f = $('app');
+  if (!f.contentWindow || ev.source !== f.contentWindow) return;
+  const m = ev.data;
+  if (!m || m.canal !== 'gcos-area' || m.app !== 'precificacao') return;
+  const responder = (ok, dados, msg) => f.contentWindow.postMessage({ canal: 'gcos-area', tipo: 'resposta', id: m.id, ok, dados, erro: msg }, '*');
+  try {
+    if (m.tipo === 'ola') return responder(true, { usuario: auth.currentUser ? auth.currentUser.email : '' });
+    if (m.tipo === 'ler') return responder(true, await ler());
+    if (m.tipo === 'gravar') { await gravar(m.dados); return responder(true, null); }
+    responder(false, null, 'Pedido desconhecido');
+  } catch (e) {
+    nuvem('Erro ao salvar');
+    responder(false, null, traduzir(e));
+  }
+});
+
+// ── login ──
+let abrindo = false;
+async function entrarNoApp(u) {
+  if (abrindo) return; abrindo = true;
+  tela('Abrindo…', 'Carregando a planilha de precificação.', false);
+  try {
+    const html = await abrirPacote();
+    $('quem').textContent = u.email || u.displayName || '';
+    $('app').srcdoc = html;
+    document.body.classList.add('dentro');
+  } catch (e) {
+    tela('Não foi possível abrir', e.message, false);
+  } finally { abrindo = false; }
+}
+
+$('entrar').addEventListener('click', async () => {
+  erro(''); $('entrar').disabled = true;
+  const p = new GoogleAuthProvider(); p.setCustomParameters({ prompt: 'select_account' });
+  try { await signInWithPopup(auth, p); }
+  catch (e) {
+    if (e && (e.code === 'auth/popup-blocked' || e.code === 'auth/operation-not-supported-in-this-environment')) { await signInWithRedirect(auth, p); return; }
+    if (e && e.code !== 'auth/popup-closed-by-user' && e.code !== 'auth/cancelled-popup-request') erro(e.code === 'auth/unauthorized-domain' ? 'Este endereço ainda não está liberado para login Google.' : 'Não foi possível entrar: ' + (e.code || e.message));
+  } finally { $('entrar').disabled = false; }
+});
+$('sair').addEventListener('click', async () => { await signOut(auth); $('app').removeAttribute('srcdoc'); $('app').src = 'about:blank'; salvos = new Map(); nuvem(''); });
+
+(async function () {
+  if (!chaveValida) { tela('Acesso restrito', 'Este sistema abre somente pelo link de acesso enviado pela STARQIA.', false); return; }
+  const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('gcos-precificacao/acesso:' + CHAVE));
+  ACESSO = hex(h).slice(0, 32);
+  onAuthStateChanged(auth, u => {
+    if (u) entrarNoApp(u);
+    else tela('Acesso restrito', 'Entre com a sua conta Google para usar a planilha de precificação. Seus orçamentos ficam salvos na sua conta.', true);
+  });
+})();
+</script>
+</body>
+</html>
