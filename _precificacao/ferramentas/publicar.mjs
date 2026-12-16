@@ -47,6 +47,8 @@ function montar() {
     .replace('/*@@ENGINE@@*/', () => seguro(ler('engine.js')))
     .replace('/*@@ORCAMENTO@@*/', () => seguro(ler('orcamento.js')))
     .replace('/*@@XLSX@@*/', () => seguro(ler('xlsx.js')))
+    // modelos prontos: ficam em privado/ (fora do repositório público) e só vão dentro do pacote cifrado
+    .replace('/*@@MODELOS@@*/', () => seguro('window.PrecModelos = ' + JSON.stringify(lerJson(path.join(PRIV, 'modelos.json'), [])) + ';'))
     .replace('/*@@APP@@*/', () => seguro(ler('app.js')));
   fs.mkdirSync(DIST, { recursive: true });
   const saida = path.join(DIST, 'precificacao.html');

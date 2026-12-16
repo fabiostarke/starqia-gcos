@@ -18,6 +18,8 @@ Sistema de planilha de custos e formação de preço para contratos de portaria,
 
 **Cargos e salários** (em Parâmetros): cadastro de pisos da conta, usado em todos os orçamentos. Ao clicar em Gravar, cada cargo preenchido (nome + salário) entra no cadastro ou atualiza o piso. Na Parte I, o campo Cargo abre essa lista, e escolher um cargo preenche o salário.
 
+**Modelos prontos**: aparecem em "Novo orçamento" para todos os usuários. Ficam em `_precificacao/privado/modelos.json` (fora do Git, porque o repositório é público) e só vão ao site dentro do pacote cifrado. Para incluir ou trocar um modelo, peça ao Claude para ler o orçamento gravado na sua conta e atualizar esse arquivo, ou edite o JSON (mesmo formato de um orçamento, mais o campo `descricao`). Depois rode `publicar`. Guarde uma cópia do `modelos.json` junto com o `chaves.json`.
+
 **Parâmetros** (não aparecem no orçamento final): regime (Simples, Presumido ou Real), ano de faturamento, jornada para horas extras (192, 210, 220 ou outro), dias por escala, encargos, custos indiretos, lucro, tabela do Simples, ISS, CBS/IBS da Reforma Tributária (EC 132/2023, LC 214/2025) e retenções. As alíquotas legais são valores de referência: confira antes de usar numa proposta.
 
 - Valor-hora da hora extra = (salário + adicional) ÷ jornada; hora extra = valor-hora × (1 + %) × horas.

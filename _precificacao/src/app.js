@@ -12,6 +12,7 @@
   const O = window.PrecOrcamento;
   const X = window.PrecXlsx;
   const CHAVE_LOCAL = 'gcos-precificacao-v2';
+  const MODELOS = Array.isArray(window.PrecModelos) ? window.PrecModelos : [];   // modelos prontos do escritório
 
   // ───────────────────────── utilidades ─────────────────────────
   const $ = (s, r) => (r || document).querySelector(s);
@@ -501,7 +502,13 @@
   function abaNovo() {
     return h('div', { class: 'novo' },
       h('h2', { text: 'Novo orçamento' }),
-      h('p', { text: 'Escolha o regime tributário da empresa que vai prestar o serviço. Dá para trocar depois em Parâmetros.' }),
+      h('p', { text: MODELOS.length ? 'Comece por um modelo pronto ou em branco, escolhendo o regime tributário da empresa que vai prestar o serviço.' : 'Escolha o regime tributário da empresa que vai prestar o serviço. Dá para trocar depois em Parâmetros.' }),
+      MODELOS.length ? h('div', { class: 'prontos' },
+        h('h3', { text: 'Modelos prontos (já preenchidos)' }),
+        h('div', { class: 'modelos' }, MODELOS.map((m, i) => h('button', { class: 'modelo pronto', dataAcao: 'criar-modelo', dataI: i },
+          h('b', { text: m.nome }),
+          h('span', { text: (m.descricao ? m.descricao + ' ' : '') + O.REGIMES[m.regime] + '.' }))))) : null,
+      MODELOS.length ? h('h3', { text: 'Ou comece em branco' }) : null,
       h('div', { class: 'modelos' },
         h('button', { class: 'modelo', dataAcao: 'criar', dataRegime: 'simples' }, h('b', { text: 'Simples Nacional' }), h('span', { text: 'Anexo IV: INSS patronal fora do DAS; DAS pela receita dos últimos 12 meses ou alíquota informada.' })),
         h('button', { class: 'modelo', dataAcao: 'criar', dataRegime: 'presumido' }, h('b', { text: 'Regime normal' }), h('span', { text: 'Lucro Presumido (ou Real em Parâmetros): PIS/COFINS, IRPJ, CSLL, ISS e CBS/IBS da Reforma Tributária.' }))),
@@ -570,6 +577,15 @@
       const o = O.novo(el.dataset.regime);
       S.lista.push(o); S.atualId = o.id; S.aba = 'dados'; tocar(); render();
       const p = $('[data-k="nome"]'); if (p) { p.focus(); p.select(); }
+    } else if (a === 'criar-modelo') {
+      const m = clone(MODELOS[+el.dataset.i]);
+      delete m.descricao;
+      m.id = O.uid('o'); m.criadoEm = m.atualizadoEm = agora();
+      m.meta = Object.assign(m.meta || {}, { data: agora().slice(0, 10) });
+      const o = O.normalizar(m);
+      S.lista.push(o); S.atualId = o.id; S.aba = 'dados'; tocar(); render();
+      toast('Modelo "' + o.nome + '" carregado. Ajuste os dados do cliente e grave.');
+      const p = $('[data-k="meta.cliente"]'); if (p) p.focus();
     } else if (a === 'duplicar' && d) {
       const o = clone(d); o.id = O.uid('o'); o.nome = (d.nome || 'Orçamento') + ' (cópia)'; o.criadoEm = o.atualizadoEm = agora();
       S.lista.push(o); S.atualId = o.id; tocar(); render(); toast('Cópia criada.');
