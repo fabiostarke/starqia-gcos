@@ -8,20 +8,27 @@ Sistema de planilha de custos e formação de preço para contratos de portaria,
 
 ## O que tem
 
-- **Dois modelos**: *Simples Nacional* (Anexo IV por padrão: CPP fora do DAS; DAS pela RBT12 ou informado) e *Regime normal* (Lucro Presumido; Lucro Real por parâmetro). Também dá para começar em branco.
-- **Tudo editável**: parâmetros, blocos, linhas, quantidades, valores, percentuais, fórmulas, nomes, formatos, o que soma no total (Σ), o que aparece no resumo e os textos. Desfazer, duplicar, exportar/importar `.json`, imprimir/PDF (planilha completa ou resumo para o cliente).
-- **Fórmulas em português**, no estilo da planilha: `qtd*valor`, `SE(ano>=2027;0%;0,65%)`, `SOMA(a;b)`, vírgula decimal, `20%`. Cada linha tem um nome (`porteiro_noturno`), cada bloco um total (`REMUNERACAO`, `ENC_PREV.valor`). Trocar um nome atualiza todas as fórmulas. Autocompletar de nomes ao digitar.
-- **Reforma Tributária (EC 132/2023, LC 214/2025)**: CBS e IBS por fora, PIS/COFINS até 2026, ISS em transição (90% → 60% de 2029 a 2032, extinto em 2033), destaque de teste em 2026, crédito de CBS/IBS sobre insumos (folha não gera crédito), opção do optante do Simples pelo regime regular e split payment. A aba **Reforma ano a ano** recalcula o mesmo orçamento de 2026 a 2033.
-- Alíquotas legais e estimativas (CBS 8,8%, IBS 17,7%, tabelas do Simples, retenções) são **parâmetros com nota de fonte** — confira antes de usar numa proposta.
+**1 · Dados**: o usuário preenche só três partes e grava (há também gravação automática).
+- **I — Mão de obra**, por cargo: nome, salário bruto, quantidade, escala (12x36, 5x2, 6x1, 4x3), adicional (sim/não + %), hora extra (sim/não + % + horas/mês) e outros adicionais (nome + valor mensal).
+- **II — Benefícios**, por funcionário: vale-transporte (valor de 1 passagem; total = passagem × 2 × dias da escala no mês de 31 dias), cesta básica, seguro de vida, plano de saúde, AGF/benefício sindical, PPR (valor do ano ÷ 12) e outros (nome + valor mensal).
+- **III — Insumos**: lista com sugestões para adicionar (item, quantidade, valor unitário, mensal ou anual ÷ 12).
+
+**2 · Precificação e Orçamento**: quadro enxuto, linha a linha, que cabe em uma página A4. Mostra I a III, encargos (4.1 a 4.5), custos indiretos e lucro, tributos, valor mensal da nota, valor anual, valor por funcionário, retenções e valor líquido. Tem os botões **Exportar Excel** (.xlsx editável com fórmulas, abas *Orçamento* e *Parâmetros*) e **Imprimir / PDF**.
+
+**Parâmetros** (não aparecem no orçamento final): regime (Simples, Presumido ou Real), ano de faturamento, jornada para horas extras (192, 210, 220 ou outro), dias por escala, encargos, custos indiretos, lucro, tabela do Simples, ISS, CBS/IBS da Reforma Tributária (EC 132/2023, LC 214/2025) e retenções. As alíquotas legais são valores de referência: confira antes de usar numa proposta.
+
+- Valor-hora da hora extra = (salário + adicional) ÷ jornada; hora extra = valor-hora × (1 + %) × horas.
+- Encargos incidem sobre a mão de obra (Parte I). No Simples (Anexo IV), INSS patronal fora do DAS e terceiros 0%.
 
 ## Arquivos
 
 | Caminho | Conteúdo |
 |---|---|
 | `src/engine.js` | Motor de fórmulas (parser pt-BR, referências, ciclos, erros, simulação por ano) — sem DOM |
-| `src/modelos.js` | Modelos Simples Nacional, Regime normal e Em branco |
+| `src/orcamento.js` | Campos do orçamento, parâmetros e geração da planilha (fórmulas do motor) |
+| `src/xlsx.js` | Exportação para Excel com fórmulas, sem biblioteca externa |
 | `src/app.js`, `src/app.css`, `src/index.html` | Interface |
-| `test/engine.test.mjs` | Testes (inclui a prova de que o modelo Simples reproduz a aba *VENDAS ORÇAMENTO PORTARIA + RONDA*: R$ 23.796,52) |
+| `test/*.test.mjs` | Testes do motor, do orçamento e do Excel (cada fórmula exportada é reavaliada e comparada com o valor do sistema) |
 | `ferramentas/publicar.mjs` | Montar, cifrar e publicar; mostrar ou trocar o link de acesso |
 | `ferramentas/servidor.mjs` | Servidor local para testar o site |
 | `privado/` | **Fora do git.** `chaves.json`, com a chave do link |
@@ -30,7 +37,7 @@ Sistema de planilha de custos e formação de preço para contratos de portaria,
 ## Comandos (na raiz do repositório)
 
 ```powershell
-node --test _precificacao/test/engine.test.mjs        # testes
+node --test _precificacao/test/*.test.mjs             # testes
 node _precificacao/ferramentas/publicar.mjs montar    # gera _precificacao/dist/precificacao.html (abre direto no navegador, sem login, dados no navegador)
 node _precificacao/ferramentas/publicar.mjs publicar  # monta, cifra em precificacao/app.bin e mostra o link
 node _precificacao/ferramentas/publicar.mjs link      # mostra o link atual

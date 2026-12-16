@@ -45,7 +45,8 @@ function montar() {
   const html = ler('index.html')
     .replace('/*@@CSS@@*/', () => ler('app.css'))
     .replace('/*@@ENGINE@@*/', () => seguro(ler('engine.js')))
-    .replace('/*@@MODELOS@@*/', () => seguro(ler('modelos.js')))
+    .replace('/*@@ORCAMENTO@@*/', () => seguro(ler('orcamento.js')))
+    .replace('/*@@XLSX@@*/', () => seguro(ler('xlsx.js')))
     .replace('/*@@APP@@*/', () => seguro(ler('app.js')));
   fs.mkdirSync(DIST, { recursive: true });
   const saida = path.join(DIST, 'precificacao.html');

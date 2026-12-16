@@ -1,0 +1,137 @@
+// Testes do orçamento simplificado e da exportação Excel: node --test _precificacao/test/
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const require = createRequire(import.meta.url);
+globalThis.PrecEngine = require('../src/engine.js');
+const E = globalThis.PrecEngine;
+const O = require('../src/orcamento.js');
+const X = require('../src/xlsx.js');
+
+const perto = (a, b, tol = 0.005) => assert.ok(Math.abs(a - b) <= tol, `esperado ${b}, veio ${a}`);
+
+function exemplo(regime, ano) {
+  const d = O.novo(regime);
+  if (ano) d.params.ano = ano;
+  d.cargos = [
+    { id: 'a', cargo: 'Porteiro', salario: 1681.71, qtd: 4, escala: '12x36', adic: { sim: true, pct: 0.3 }, he: { sim: true, pct: 0.5, horas: 10 }, outros: [{ nome: 'Gratificação', valor: 100 }] },
+    { id: 'b', cargo: 'Folguista', salario: 1681.71, qtd: 1, escala: '5x2', adic: { sim: false, pct: 0 }, he: { sim: false, pct: 0, horas: 0 }, outros: [] },
+  ];
+  Object.assign(d.beneficios, { vt: 4.2, cesta: 123.82, seguro: 15, plano: 0, agf: 13.67, ppr: 290.5, outros: [{ nome: 'Vale-refeição', valor: 200 }] });
+  d.insumos = [{ item: 'Uniforme', qtd: 5, valor: 300, per: 'anual' }, { item: 'Material de limpeza', qtd: 1, valor: 150, per: 'mensal' }];
+  return d;
+}
+
+test('Parte I: salário, adicional %, hora extra pela jornada e outros adicionais', () => {
+  const d = exemplo('simples');
+  const o = O.gerar(d), c = E.calcular(o);
+  assert.deepEqual(c.problemas, []);
+  perto(c.valor('c1'), 4 * 1681.71);
+  perto(c.valor('c1_adic'), 4 * 1681.71 * 0.3);
+  perto(c.valor('c1_he'), 4 * (1681.71 * 1.3) / 192 * 1.5 * 10);   // (salário + adicional) ÷ jornada × 150% × horas
+  perto(c.valor('c1_o1'), 400);
+  perto(c.valor('c2'), 1681.71);
+  d.params.jornada = 210;
+  perto(E.calcular(O.gerar(d)).valor('c1_he'), 4 * (1681.71 * 1.3) / 210 * 1.5 * 10);
+});
+
+test('Parte II: VT = passagem × 2 × dias da escala (31 dias); PPR ÷ 12; por funcionário', () => {
+  const c = E.calcular(O.gerar(exemplo('simples')));
+  perto(c.valor('vale_transporte'), 4.2 * 2 * (4 * 16 + 1 * 23));
+  perto(c.valor('cesta_basica'), 5 * 123.82);
+  perto(c.valor('ppr'), 5 * 290.5 / 12);
+  perto(c.valor('ben_o1'), 5 * 200);
+});
+
+test('Parte III: insumos mensais e anuais ÷ 12', () => {
+  const c = E.calcular(O.gerar(exemplo('simples')));
+  perto(c.valor('INSUMOS'), 5 * 300 / 12 + 150);
+});
+
+test('encargos do Simples Anexo IV somam 71,70% da remuneração', () => {
+  const c = E.calcular(O.gerar(exemplo('simples')));
+  perto(c.valor('ENCARGOS') / c.valor('REMUNERACAO'), 0.71701, 0.0001);
+});
+
+test('regime normal: CBS/IBS entram em 2027 e PIS/COFINS saem', () => {
+  const c26 = E.calcular(O.gerar(exemplo('presumido', 2026)));
+  const c27 = E.calcular(O.gerar(exemplo('presumido', 2027)));
+  assert.equal(c26.valor('TRIB_FORA'), 0);
+  assert.ok(c27.valor('TRIB_FORA') > 0);
+  assert.equal(c27.valor('pis'), 0);
+  for (const reg of ['simples', 'presumido', 'real']) assert.deepEqual(E.calcular(O.gerar(exemplo(reg))).problemas, []);
+});
+
+test('orçamento novo, vazio, calcula sem erro', () => {
+  for (const reg of ['simples', 'presumido', 'real']) {
+    const c = E.calcular(O.gerar(O.novo(reg)));
+    assert.deepEqual(c.problemas, []);
+  }
+});
+
+// Avalia as fórmulas do Excel gerado (subconjunto usado: + - * / ^ %, comparações, SUM, IF, AND)
+function avaliarPlanilha(arquivos) {
+  const folhas = {};
+  for (const [nome, i] of [['Orçamento', 1], ['Parâmetros', 2]]) {
+    const x = arquivos.find(a => a.nome === `xl/worksheets/sheet${i}.xml`).dados;
+    const cel = {};
+    for (const m of x.matchAll(/<c r="([A-Z]+\d+)"[^>]*?(?:\/>|>(.*?)<\/c>)/g)) {
+      const corpo = m[2] || '';
+      const f = /<f>(.*?)<\/f>/.exec(corpo), v = /<v>(.*?)<\/v>/.exec(corpo);
+      cel[m[1]] = { f: f ? f[1].replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"') : null, v: v ? Number(v[1]) : null, inl: /inlineStr/.test(m[0]) };
+    }
+    folhas[nome] = cel;
+  }
+  const memo = new Map();
+  function valor(folha, ref) {
+    const k = folha + '!' + ref;
+    if (memo.has(k)) return memo.get(k);
+    const c = folhas[folha][ref];
+    let v = 0;
+    if (c && c.f) {
+      const js = c.f
+        .replace(/'Parâmetros'!\$B\$(\d+)/g, (_, r) => `V('Parâmetros','B${r}')`)
+        .replace(/'Orçamento'!([A-E])(\d+)/g, (_, a, r) => `V('Orçamento','${a}${r}')`)
+        .replace(/(?<![A-Za-z'])([A-E])(\d+)(?![\d(])/g, (_, a, r) => `V('${folha}','${a}${r}')`)
+        .replace(/(\d+(?:\.\d+)?)%/g, '($1/100)')
+        .replace(/<>/g, '!=').replace(/([^<>!=])=(?!=)/g, '$1==').replace(/\^/g, '**');
+      v = Function('V', 'SUM', 'IF', 'AND', 'return ' + js)(
+        (f, r) => valor(f, r), (...a) => a.reduce((s, x) => s + x, 0), (c2, a, b) => (c2 ? a : b), (...a) => (a.every(Boolean) ? 1 : 0));
+    } else if (c && c.v != null) v = c.v;
+    memo.set(k, v);
+    return v;
+  }
+  return { folhas, valor };
+}
+
+test('Excel: cada fórmula exportada dá o mesmo valor que o sistema', () => {
+  for (const [reg, ano] of [['simples', 2027], ['presumido', 2026], ['presumido', 2030], ['real', 2027]]) {
+    const o = O.gerar(exemplo(reg, ano)), c = E.calcular(o);
+    const arq = X.gerar(o, c, { cabecalho: [['Cliente', 'Teste & Cia <ok>']], cru: true });
+    const { folhas, valor } = avaliarPlanilha(arq);
+    let n = 0;
+    for (const [nome, cel] of Object.entries(folhas)) {
+      for (const [ref, x] of Object.entries(cel)) {
+        if (!x.f) continue;
+        n++;
+        const v = valor(nome, ref);
+        assert.ok(Math.abs(v - x.v) <= 0.005 + Math.abs(x.v) * 1e-9, `${reg} ${ano} ${nome}!${ref} = ${x.f}: Excel ${v}, sistema ${x.v}`);
+      }
+    }
+    assert.ok(n > 60, 'poucas fórmulas: ' + n);
+    // o total da nota está lá
+    const tot = Object.entries(folhas['Orçamento']).find(([, x]) => x.v != null && Math.abs(x.v - c.valor('total_nota')) < 0.001);
+    assert.ok(tot, 'total da nota no Excel');
+  }
+});
+
+test('Excel: pacote zip válido (assinaturas e CRC)', () => {
+  const o = O.gerar(exemplo('simples')), c = E.calcular(o);
+  const z = X.gerar(o, c, { cabecalho: [] });
+  assert.equal(z[0], 0x50); assert.equal(z[1], 0x4b);
+  const dv = new DataView(z.buffer);
+  assert.equal(dv.getUint32(z.length - 22, true), 0x06054b50);
+  assert.equal(dv.getUint16(z.length - 22 + 10, true), 7);
+  assert.equal(X.crc32(new TextEncoder().encode('123456789')), 0xCBF43926);
+});
