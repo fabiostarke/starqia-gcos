@@ -191,3 +191,14 @@ test('CBS + IBS padrão = 10,5%; orçamentos com o padrão antigo são atualizad
   const meu = exemplo('presumido'); meu.params.aliq_ref_cbs = 0.09;          // valor alterado pelo usuário fica
   assert.equal(O.normalizar(meu).params.aliq_ref_cbs, 0.09);
 });
+
+test('Orçamento vindo do Simples e trocado para Presumido usa os tributos do Presumido', () => {
+  const d = exemplo('simples');
+  d.regime = 'presumido';                                // parâmetros continuam os do Simples
+  const o = O.gerar(O.normalizar(d)), c = E.calcular(o);
+  assert.deepEqual(c.problemas, []);
+  const trib = o.blocos.find(b => b.ref === 'TRIB_DENTRO').linhas.map(l => l.id);
+  assert.ok(!trib.includes('das'), 'não pode haver DAS no Presumido');
+  for (const t of ['pis', 'cofins', 'irpj', 'csll', 'iss']) assert.ok(trib.includes(t), t);
+  assert.ok(c.valor('cbs') > 0);
+});

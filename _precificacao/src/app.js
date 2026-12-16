@@ -329,6 +329,7 @@
         h('span', { class: 'rot', text: 'Valor mensal da nota' }),
         h('strong', { dataVal: 'total_nota', text: moeda(val('total_nota')) }),
         h('dl', null,
+          h('dt', { text: 'Regime' }), h('dd', { text: O.REGIMES[atual().regime] }),
           h('dt', { text: 'Mão de obra' }), h('dd', { dataVal: 'REMUNERACAO', text: moeda(val('REMUNERACAO')) }),
           h('dt', { text: 'Benefícios' }), h('dd', { dataVal: 'BENEFICIOS', text: moeda(val('BENEFICIOS')) }),
           h('dt', { text: 'Insumos' }), h('dd', { dataVal: 'INSUMOS', text: moeda(val('INSUMOS')) }),
@@ -351,8 +352,9 @@
   function precoTributo() {
     const d = atual(), simples = d.regime === 'simples';
     return h('section', { class: 'cartao' },
-      h('h2', null, 'Margem e tributo', h('small', { text: simples ? 'lucro e alíquota do Simples Nacional' : 'lucro do contrato' })),
+      h('h2', null, 'Regime, margem e tributo', h('small', { text: 'define quais impostos entram no preço' })),
       h('div', { class: 'grade g3' },
+        rotulo('Regime tributário da empresa prestadora', h('select', { class: 'in in-regime', dataAcao: 'regime' }, Object.entries(O.REGIMES).map(([k, t]) => h('option', { value: k, selected: d.regime === k ? 'selected' : null, text: t })))),
         rotulo('Margem de lucro (%)', campo('params.pct_lucro', 'pct')),
         d.regime === 'presumido' ? rotulo('A empresa paga adicional de IRPJ?', escolha('params.irpj_adicional_sim', [['1', 'Sim'], ['0', 'Não']], { dataNum: '1' })) : null,
         h('div', { class: 'campo' }, h('span', { class: 'rot', text: 'Lucro no mês' }), h('b', { class: 'valor-fixo', dataVal: 'lucro', text: moeda(val('lucro')) }))),
@@ -477,7 +479,7 @@
       h('section', { class: 'cartao' },
         h('h2', null, 'Parâmetros', h('small', { text: 'não aparecem no orçamento final' })),
         h('div', { class: 'grade g3' },
-          rotulo('Regime tributário', h('select', { class: 'in', dataAcao: 'regime' }, Object.entries(O.REGIMES).map(([k, t]) => h('option', { value: k, selected: d.regime === k ? 'selected' : null, text: t })))),
+          h('div', { class: 'campo' }, h('span', { class: 'rot', text: 'Regime tributário' }), h('b', { class: 'valor-fixo', text: O.REGIMES[d.regime] }), h('small', { class: 'p-nota', text: 'Troque na aba 1, quadro "Regime, margem e tributo".' })),
           h('div', { class: 'campo' }, h('span', { class: 'rot', text: 'Encargos totais sobre a mão de obra' }), h('b', { class: 'valor-fixo', id: 'enc-pct', text: pct2(val('ENCARGOS') / val('REMUNERACAO')) })),
           h('div', { class: 'campo' }, h('span', { class: 'rot', text: ' ' }), h('button', { class: 'bt', dataAcao: 'padroes', text: 'Restaurar valores padrão' })))),
       h('section', { class: 'cartao' },
