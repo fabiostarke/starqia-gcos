@@ -64,6 +64,7 @@
   const CAMPO = {
     moeda: { ler: lerNum, mostrar: v => (Number(v) ? NF2.format(Number(v)) : '') },
     pct: { ler: s => lerNum(s) / 100, mostrar: v => (v || v === 0 ? NFx.format(Math.round(Number(v) * 1e6) / 1e4) : '') },
+    numv: { ler: s => (String(s).trim() === '' ? null : lerNum(s)), mostrar: v => (v == null || v === '' ? '' : NFx.format(Number(v))) },   // vazio = padrão automático
     pctv: { ler: s => lerNum(s) / 100, mostrar: v => (Number(v) ? NFx.format(Math.round(Number(v) * 1e6) / 1e4) : '') },   // 0 = vazio
     num: { ler: lerNum, mostrar: v => (v || v === 0 ? NFx.format(Number(v)) : '') },
     int: { ler: s => Math.round(lerNum(s)), mostrar: v => (v || v === 0 ? String(Math.round(Number(v))) : '') },
@@ -239,12 +240,13 @@
     return rem.linhas.filter(l => l.cargo === c.id).reduce((s, l) => s + (linhaV(l, 'r') || 0), 0);
   }
 
-  function listaOutros(lista, rotTxt, phNome, rotAdd) {
-    return h('div', { class: 'outros' },
+  function listaOutros(lista, rotTxt, phNome, rotAdd, comDesc) {
+    return h('div', { class: 'outros' + (comDesc ? ' com-desc' : '') },
       h('span', { class: 'rot', text: rotTxt }),
       ler(lista).map((o, j) => h('div', { class: 'linha-mini' },
         campo(lista + '.' + j + '.nome', 'txt', { placeholder: phNome, 'aria-label': 'Nome' }),
         campo(lista + '.' + j + '.valor', 'moeda', { placeholder: 'R$ mensal', 'aria-label': 'Valor mensal' }),
+        comDesc ? campo(lista + '.' + j + '.desc', 'moeda', { placeholder: 'Desc. func. R$', 'aria-label': 'Desconto do funcionário (R$ mensal)', title: 'Desconto do funcionário (R$ por mês)' }) : null,
         h('button', { class: 'bt-x', dataAcao: 'rem-item', dataLista: lista, dataI: j, 'aria-label': 'Remover', text: '×' }))),
       h('button', { class: 'bt link', dataAcao: 'add-item', dataLista: lista, text: rotAdd }));
   }
@@ -266,10 +268,17 @@
             rotulo('Quantidade', campo(p + '.qtd', 'num')),
             rotulo('Escala', escolha(p + '.escala', O.ESCALAS.map(e => [e, e]), { dataRedesenha: '1' }))),
           h('div', { class: 'grade g4' },
-            rotulo('Adicionais', simNao(p + '.adic.sim', { dataRedesenha: '1' })),
+            rotulo('Adicionais (periculosidade etc.)', simNao(p + '.adic.sim', { dataRedesenha: '1' })),
             c.adic.sim ? rotulo('Percentual (%)', campo(p + '.adic.pct', 'pct')) : h('span'),
+            rotulo('Adicional noturno', simNao(p + '.an.sim', { dataRedesenha: '1' })),
+            c.an.sim ? h('div', { class: 'grade g2 sem' }, rotulo('Adicional (%)', campo(p + '.an.pct', 'pct')), rotulo('Horas por noite', campo(p + '.an.horas', 'num'))) : h('span')),
+          h('div', { class: 'grade g4' },
             rotulo('Hora extra', simNao(p + '.he.sim', { dataRedesenha: '1' })),
-            c.he.sim ? h('div', { class: 'grade g2 sem' }, rotulo('Adicional (%)', campo(p + '.he.pct', 'pct')), rotulo('Horas/mês', campo(p + '.he.horas', 'num'))) : h('span')),
+            c.he.sim ? h('div', { class: 'grade g2 sem' }, rotulo('Adicional (%)', campo(p + '.he.pct', 'pct')), rotulo('Horas/mês', campo(p + '.he.horas', 'num'))) : h('span'),
+            rotulo('HE 50% intrajornada (h/mês)', campo(p + '.intra.horas', 'numv', { placeholder: 'padrão: ' + numBR(0.5 * (Number(d.params['dias_' + c.escala.replace('x', '_')]) || 0)) + ' h' })),
+            h('span')),
+          h('p', { class: 'dica obs-cargo', text: 'Adicional noturno: (salário + adicional) ÷ jornada × % × horas por noite × noites da escala no mês (ex.: 8 h × 16 noites na 12x36), com linha de DSR (÷ dias úteis × domingos e feriados, em Parâmetros). '
+            + 'HE intrajornada: 50% sobre o valor-hora; em branco usa o padrão de 30 min por dia trabalhado na escala; digite 0 se o intervalo for concedido.' }),
           listaOutros(p + '.outros', 'Outros adicionais (valor mensal por funcionário)', 'Nome (ex.: Gratificação)', '+ outro adicional'));
       }),
       h('datalist', { id: 'lista-cargos' }, S.catalogo.map(k => h('option', { value: k.nome, label: moeda(Number(k.piso)) }))),
@@ -295,7 +304,7 @@
         rotulo('AGF / benefício sindical (mensal)', campo('beneficios.agf', 'moeda')),
         rotulo('PPR — valor do ano (dividido por 12)', campo('beneficios.ppr', 'moeda'))),
       h('p', { class: 'dica', text: 'Vale-transporte = passagem × 2 (ida e volta) × dias da escala. Auxílio-alimentação = valor diário × dias da escala. Dias no mês de 31 dias: ' + dias + '. O desconto do VT é calculado por cargo e não passa do valor do VT de cada funcionário.' }),
-      listaOutros('beneficios.outros', 'Outros benefícios (valor mensal por funcionário)', 'Nome (ex.: Vale-refeição)', '+ outro benefício'),
+      listaOutros('beneficios.outros', 'Outros benefícios (valor mensal por funcionário; desconto do funcionário em R$, se houver)', 'Nome (ex.: Assistência odontológica)', '+ outro benefício', true),
       h('div', { class: 'subtotal' }, 'Total de benefícios: ', h('b', { dataVal: 'BENEFICIOS', text: moeda(val('BENEFICIOS')) })));
   }
 

@@ -44,7 +44,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 .rot{font-size:11.5px;font-weight:600;color:var(--muted)}
 .in{width:100%;min-width:0;border:1px solid #d6d3c8;border-radius:7px;padding:7px 9px;background:#fff}
 .in:focus{border-color:var(--brand);outline:none;box-shadow:0 0 0 3px #00aa4f22}
-.in-moeda,.in-pct,.in-pctv,.in-num,.in-int{text-align:right;font-variant-numeric:tabular-nums}
+.in-moeda,.in-pct,.in-pctv,.in-num,.in-numv,.in-int{text-align:right;font-variant-numeric:tabular-nums}
 textarea.in{resize:vertical}
 .dica{font-size:12px;color:var(--muted);margin:10px 0 0}
 .subtotal{margin-top:12px;text-align:right;font-size:13px;color:var(--muted)}.subtotal b{color:#1c1a14;font-size:15px}
@@ -57,6 +57,8 @@ textarea.in{resize:vertical}
 .cargo-topo .tot{margin-left:auto;font-weight:700;font-variant-numeric:tabular-nums}
 .outros{display:flex;flex-direction:column;gap:6px;margin-top:10px}.outros>.bt.link{align-self:flex-start}
 .linha-mini{display:grid;grid-template-columns:minmax(0,1fr) 150px 32px;gap:8px;align-items:center}
+.com-desc .linha-mini{grid-template-columns:minmax(0,1fr) 130px 130px 32px}
+.obs-cargo{margin:0;font-size:11.5px}
 
 /* insumos */
 .tab-ins{display:flex;flex-direction:column;gap:6px}

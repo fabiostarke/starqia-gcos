@@ -36,6 +36,8 @@
   // padrao: valor ou { simples, presumido, real }
   const PARAMS = [
     { g: 'Geral', nome: 'ano', desc: 'Ano de faturamento (fase da Reforma Tributária)', tipo: 'int', padrao: 2027 },
+    { g: 'Geral', nome: 'dsr_uteis', desc: 'DSR: dias úteis no mês', tipo: 'num', padrao: 25, nota: 'DSR do adicional noturno = adicional ÷ dias úteis × domingos e feriados (Lei 605/1949; Súmula 60 do TST).' },
+    { g: 'Geral', nome: 'dsr_descanso', desc: 'DSR: domingos e feriados no mês', tipo: 'num', padrao: 5 },
     { g: 'Geral', nome: 'jornada', desc: 'Jornada para cálculo de horas extras (divisor do valor-hora)', tipo: 'jornada', padrao: 192, nota: 'Valor-hora = (salário + adicional) ÷ jornada.' },
 
     { g: 'Dias trabalhados por escala (mês de 31 dias)', nome: 'dias_12_36', desc: '12x36', tipo: 'num', padrao: 16, nota: 'Usado no vale-transporte: 2 passagens por dia trabalhado.' },
@@ -120,7 +122,7 @@
   ];
 
   function novoCargo() {
-    return { id: uid('c'), cargo: '', salario: 0, qtd: 1, escala: '12x36', adic: { sim: false, pct: 0.3 }, he: { sim: false, pct: 0.5, horas: 0 }, outros: [] };
+    return { id: uid('c'), cargo: '', salario: 0, qtd: 1, escala: '12x36', adic: { sim: false, pct: 0.3 }, an: { sim: false, pct: 0.2, horas: 8 }, he: { sim: false, pct: 0.5, horas: 0 }, intra: { horas: null }, outros: [] };
   }
 
   function novo(regime) {
@@ -149,6 +151,8 @@
     d.cargos.forEach(c => {
       c.adic = Object.assign({ sim: false, pct: 0 }, c.adic || {});
       c.he = Object.assign({ sim: false, pct: 0.5, horas: 0 }, c.he || {});
+      c.an = Object.assign({ sim: false, pct: 0.2, horas: 8 }, c.an || {});          // adicional noturno: horas por noite
+      c.intra = Object.assign({ horas: null }, c.intra || {});                       // intrajornada: null = 30 min por dia da escala
       c.outros = Array.isArray(c.outros) ? c.outros : [];
       if (!ESCALAS.includes(c.escala)) c.escala = '12x36';
     });
@@ -200,16 +204,30 @@
       const marca = { cargo: c.id };
       const Lc = (...a) => { const l = L(...a); l.cargo = c.id; return l; };
       rem.push(L(k, cod, `${nome} (${c.escala})`, n(c.qtd), n(c.salario), 'qtd*valor', Object.assign({ escala: c.escala, principal: true }, marca)));
-      if (c.adic.sim && Number(c.adic.pct)) {
+      const temAdic = c.adic.sim && Number(c.adic.pct);
+      if (temAdic) {
         rem.push(Lc(k + '_adic', cod + '.1', `Adicional de ${pctTxt(c.adic.pct)} — ${nome}`, k + '.qtd', k + '.valor*' + pctTxt(c.adic.pct), 'qtd*valor'));
       }
+      const base = k + '.valor' + (temAdic ? '+' + k + '_adic.valor' : '');   // valor-hora = (salário + adicional) ÷ jornada
+      const dias = nomeEscala(c.escala);
+      // adicional noturno: horas por noite × noites da escala no mês (ex.: 8 h × 16 na 12x36) + DSR
+      if (c.an.sim && Number(c.an.pct) && Number(c.an.horas)) {
+        rem.push(Lc(k + '_an', cod + '.2', `Adicional noturno ${pctTxt(c.an.pct)}: ${n(c.an.horas)} h × noites da escala — ${nome}`, k + '.qtd',
+          `(${base})/jornada*${pctTxt(c.an.pct)}*${n(c.an.horas)}*${dias}`, 'qtd*valor'));
+        rem.push(Lc(k + '_an_dsr', cod + '.3', `DSR sobre o adicional noturno — ${nome}`, k + '.qtd', `${k}_an.valor/dsr_uteis*dsr_descanso`, 'qtd*valor'));
+      }
       if (c.he.sim && Number(c.he.horas)) {
-        const base = k + '.valor' + (c.adic.sim && Number(c.adic.pct) ? '+' + k + '_adic.valor' : '');
-        rem.push(Lc(k + '_he', cod + '.2', `Horas extras: ${n(c.he.horas)} h com ${pctTxt(c.he.pct)} — ${nome}`, k + '.qtd',
+        rem.push(Lc(k + '_he', cod + '.4', `Horas extras: ${n(c.he.horas)} h com ${pctTxt(c.he.pct)} — ${nome}`, k + '.qtd',
           `(${base})/jornada*(1+${pctTxt(c.he.pct)})*${n(c.he.horas)}`, 'qtd*valor'));
       }
+      // hora extra 50% intrajornada: padrão 30 min por dia trabalhado na escala; horas informadas substituem o padrão
+      const hIntra = c.intra.horas == null || c.intra.horas === '' ? `0,5*${dias}` : n(c.intra.horas);
+      if (!(c.intra.horas != null && c.intra.horas !== '' && !Number(c.intra.horas))) {
+        rem.push(Lc(k + '_intra', cod + '.5', `Hora extra 50% intrajornada (${c.intra.horas == null || c.intra.horas === '' ? '30 min por dia da escala' : n(c.intra.horas) + ' h/mês'}) — ${nome}`, k + '.qtd',
+          `(${base})/jornada*1,5*${hIntra}`, 'qtd*valor'));
+      }
       c.outros.filter(o => rot(o.nome) || Number(o.valor)).forEach((o, j) => {
-        rem.push(Lc(`${k}_o${j + 1}`, `${cod}.${3 + j}`, `${rot(o.nome) || 'Outro adicional'} — ${nome}`, k + '.qtd', n(o.valor), 'qtd*valor'));
+        rem.push(Lc(`${k}_o${j + 1}`, `${cod}.${6 + j}`, `${rot(o.nome) || 'Outro adicional'} — ${nome}`, k + '.qtd', n(o.valor), 'qtd*valor'));
       });
     });
     if (!rem.length) rem.push(L('c1', 'A', 'Cargo (preencha a Parte I)', '0', '0', 'qtd*valor', { principal: true }));
@@ -238,6 +256,7 @@
     ];
     b.outros.filter(o => rot(o.nome) || Number(o.valor)).forEach((o, j) => {
       ben.push(L('ben_o' + (j + 1), letra(7 + j), rot(o.nome) || 'Outro benefício', 'funcionarios', n(o.valor), 'qtd*valor'));
+      if (Number(o.desc)) ben.push(L('ben_o' + (j + 1) + '_desc', letra(7 + j) + '.1', 'Desconto do empregado — ' + (rot(o.nome) || 'outro benefício'), 'funcionarios', n(o.desc), '-MIN(qtd*valor;ben_o' + (j + 1) + ')'));
     });
 
     // III — insumos

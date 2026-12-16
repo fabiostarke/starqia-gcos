@@ -202,3 +202,23 @@ test('Orçamento vindo do Simples e trocado para Presumido usa os tributos do Pr
   for (const t of ['pis', 'cofins', 'irpj', 'csll', 'iss']) assert.ok(trib.includes(t), t);
   assert.ok(c.valor('cbs') > 0);
 });
+
+test('Adicional noturno por horas (8 h × noites da escala) + DSR; HE intrajornada 30 min/dia; desconto em outros benefícios', () => {
+  const d = exemplo('presumido');
+  const c0 = d.cargos[0];                                   // Porteiro 12x36, salário 1.681,71 + 30%
+  c0.an = { sim: true, pct: 0.2, horas: 8 };
+  let c = E.calcular(O.gerar(d));
+  const vh = 1681.71 * 1.3 / 192;                           // valor-hora com o adicional
+  perto(c.valor('c1_an'), 4 * vh * 0.2 * 8 * 16);
+  perto(c.valor('c1_an_dsr'), 4 * vh * 0.2 * 8 * 16 / 25 * 5);
+  perto(c.valor('c1_intra'), 4 * vh * 1.5 * 0.5 * 16);      // padrão: 30 min × 16 dias
+  perto(c.valor('c2_intra'), 1 * 1681.71 / 192 * 1.5 * 0.5 * 23);
+  c0.intra = { horas: 4 };
+  perto(E.calcular(O.gerar(d)).valor('c1_intra'), 4 * vh * 1.5 * 4);
+  c0.intra = { horas: 0 };                                  // intervalo concedido: sem linha
+  assert.ok(!O.gerar(d).blocos[0].linhas.some(l => l.id === 'c1_intra'));
+  d.beneficios.outros = [{ nome: 'Odontológico', valor: 28.31, desc: 11.6 }];
+  c = E.calcular(O.gerar(d));
+  perto(c.valor('ben_o1_desc'), -5 * 11.6);
+  assert.deepEqual(c.problemas, []);
+});
