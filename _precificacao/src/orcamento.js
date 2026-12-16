@@ -252,11 +252,7 @@
       L('enc_decimo', 'A', '13º salário', '', 'decimo_terceiro', x, PCT),
       L('enc_13_incid', 'B', 'Incidência do 4.1 sobre o 13º', '', 'ENC_PREV.valor*enc_decimo.valor', x, PCT),
     ], { colQtd: '', colValor: '%' });
-    const encMat = B('ENC_MAT', '4.3 — Afastamento maternidade', [
-      L('enc_maternidade', 'A', 'Afastamento maternidade', '', 'maternidade', x, PCT),
-      L('enc_mat_incid', 'B', 'Incidência do 4.1 sobre o afastamento', '', 'ENC_PREV.valor*enc_maternidade.valor', x, PCT),
-    ], { colQtd: '', colValor: '%' });
-    const encResc = B('ENC_RESC', '4.4 — Provisão para rescisão', [
+    const encResc = B('ENC_RESC', '4.3 — Provisão para rescisão', [
       L('enc_aviso_ind', 'A', 'Aviso prévio indenizado', '', 'aviso_indenizado', x, PCT),
       L('enc_fgts_aviso', 'B', 'FGTS sobre aviso prévio indenizado', '', 'enc_fgts.valor*enc_aviso_ind.valor', x, PCT),
       L('enc_multa_ind', 'C', 'Multa do FGTS sobre aviso indenizado', '', 'multa_fgts_ind', x, PCT),
@@ -264,17 +260,17 @@
       L('enc_aviso_trab_incid', 'E', 'Incidência do 4.1 sobre aviso trabalhado', '', 'ENC_PREV.valor*enc_aviso_trab.valor', x, PCT),
       L('enc_multa_trab', 'F', 'Multa do FGTS sobre aviso trabalhado', '', 'multa_fgts_trab', x, PCT),
     ], { colQtd: '', colValor: '%' });
-    const encRep = B('ENC_REP', '4.5 — Reposição do profissional ausente', [
+    const encRep = B('ENC_REP', '4.4 — Reposição do profissional ausente', [
       L('enc_ferias', 'A', 'Férias + 1/3 constitucional', '', 'ferias', x, PCT),
       L('enc_ausencias', 'B', 'Ausências legais, doença, paternidade e acidente', '', 'ausencias', x, PCT),
-      L('enc_rep_incid', 'C', 'Incidência do 4.1 sobre a reposição', '', 'ENC_PREV.valor*(enc_ferias.valor+enc_ausencias.valor)', x, PCT),
+      L('enc_maternidade', 'C', 'Afastamento maternidade', '', 'maternidade', x, PCT),
+      L('enc_rep_incid', 'D', 'Incidência do 4.1 sobre a reposição', '', 'ENC_PREV.valor*(enc_ferias.valor+enc_ausencias.valor+enc_maternidade.valor)', x, PCT),
     ], { colQtd: '', colValor: '%' });
     const encargos = B('ENCARGOS', 'IV — Encargos sociais e trabalhistas', [
       L('enc_41', '4.1', 'Previdenciários e FGTS', '', 'ENC_PREV.valor', 'ENC_PREV', PCT),
       L('enc_42', '4.2', '13º salário', '', 'ENC_13.valor', 'ENC_13', PCT),
-      L('enc_43', '4.3', 'Afastamento maternidade', '', 'ENC_MAT.valor', 'ENC_MAT', PCT),
-      L('enc_44', '4.4', 'Provisão para rescisão', '', 'ENC_RESC.valor', 'ENC_RESC', PCT),
-      L('enc_45', '4.5', 'Reposição do profissional ausente', '', 'ENC_REP.valor', 'ENC_REP', PCT),
+      L('enc_44', '4.3', 'Provisão para rescisão', '', 'ENC_RESC.valor', 'ENC_RESC', PCT),
+      L('enc_45', '4.4', 'Reposição do profissional ausente (inclui afastamento maternidade)', '', 'ENC_REP.valor', 'ENC_REP', PCT),
     ], { colQtd: '', colValor: '% rem.', resumo: true });
 
     // V — custos indiretos e lucro
@@ -336,7 +332,7 @@
         B('REMUNERACAO', 'I — Mão de obra (remuneração)', rem, { colValor: 'Salário / unit.', resumo: true }),
         B('BENEFICIOS', 'II — Benefícios', ben, { resumo: true }),
         B('INSUMOS', 'III — Insumos', ins, { resumo: true }),
-        encPrev, enc13, encMat, encResc, encRep, encargos,
+        encPrev, enc13, encResc, encRep, encargos,
         B('INDIRETOS', 'V — Custos indiretos e lucro', ind, { colQtd: '', colValor: '% / valor', resumo: true }),
         B('TRIB_DENTRO', 'VI — Tributos sobre o faturamento', dentro, { colQtd: '', colValor: 'Alíquota', resumo: true }),
         B('TRIB_FORA', 'CBS e IBS (por fora)', fora, { colQtd: '', colValor: 'Alíquota', resumo: true }),

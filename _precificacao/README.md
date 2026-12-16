@@ -13,7 +13,7 @@ Sistema de planilha de custos e formação de preço para contratos de portaria,
 - **II — Benefícios**, por funcionário: vale-transporte (valor de 1 passagem; total = passagem × 2 × dias da escala no mês de 31 dias), auxílio-alimentação (valor diário × dias da escala), descontos do empregado (VT: % do salário-base, padrão 6%, limitado ao VT de cada funcionário; alimentação: % do auxílio ou R$ por dia, limitado ao auxílio), cesta básica, seguro de vida, plano de saúde, AGF/benefício sindical, PPR (valor do ano ÷ 12) e outros (nome + valor mensal).
 - **III — Insumos**: lista com sugestões para adicionar (item, quantidade, valor unitário, mensal ou anual ÷ 12).
 
-**2 · Precificação e Orçamento**: quadro enxuto, linha a linha, que cabe em uma página A4. Mostra I a III, encargos (4.1 a 4.5), custos indiretos e lucro, tributos, valor mensal da nota, valor anual, valor por funcionário, retenções e valor líquido. Tem os botões **Exportar Excel** (.xlsx editável com fórmulas, abas *Orçamento* e *Parâmetros*) e **Imprimir / PDF**.
+**2 · Precificação e Orçamento**: quadro enxuto, linha a linha, que cabe em uma página A4. Mostra I a III, encargos (4.1 a 4.4; o afastamento maternidade entra na reposição do profissional ausente), custos indiretos e lucro, tributos, valor mensal da nota, valor anual, valor por funcionário, retenções e valor líquido. Tem os botões **Exportar Excel** (.xlsx editável com fórmulas, abas *Orçamento* e *Parâmetros*) e **Imprimir / PDF**.
 
 **Cargos e salários** (em Parâmetros): cadastro de pisos da conta, usado em todos os orçamentos. Ao clicar em Gravar, cada cargo preenchido (nome + salário) entra no cadastro ou atualiza o piso. Na Parte I, o campo Cargo abre essa lista, e escolher um cargo preenche o salário.
 
