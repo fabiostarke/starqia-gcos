@@ -296,7 +296,7 @@
       L('enc_41', '4.1', 'Previdenciários e FGTS', '', 'ENC_PREV.valor', 'ENC_PREV', PCT),
       L('enc_42', '4.2', '13º salário', '', 'ENC_13.valor', 'ENC_13', PCT),
       L('enc_44', '4.3', 'Provisão para rescisão', '', 'ENC_RESC.valor', 'ENC_RESC', PCT),
-      L('enc_45', '4.4', 'Reposição do profissional ausente (inclui afastamento maternidade)', '', 'ENC_REP.valor', 'ENC_REP', PCT),
+      L('enc_45', '4.4', 'Reposição do profissional ausente', '', 'ENC_REP.valor', 'ENC_REP', PCT),
     ], { colQtd: '', colValor: '% rem.', resumo: true });
 
     // V — custos indiretos e lucro
