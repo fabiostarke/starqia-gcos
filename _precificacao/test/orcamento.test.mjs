@@ -212,6 +212,9 @@ test('Adicional noturno por horas (8 h × noites da escala) + DSR; HE intrajorna
   perto(c.valor('c1_an'), 4 * vh * 0.2 * 8 * 16);
   perto(c.valor('c1_an_dsr'), 4 * vh * 0.2 * 8 * 16 / 25 * 5);
   perto(c.valor('c1_intra'), 4 * vh * 1.5 * 0.5 * 16);      // padrão: 30 min × 16 dias
+  c0.he = { sim: true, pct: 0.5, horas: 10 };
+  const c2 = E.calcular(O.gerar(d));
+  perto(c2.valor('c1_he_dsr'), 4 * vh * 1.5 * 10 / 25 * 5);   // DSR das horas extras
   perto(c.valor('c2_intra'), 1 * 1681.71 / 192 * 1.5 * 0.5 * 23);
   c0.intra = { horas: 4 };
   perto(E.calcular(O.gerar(d)).valor('c1_intra'), 4 * vh * 1.5 * 4);

@@ -36,7 +36,7 @@
   // padrao: valor ou { simples, presumido, real }
   const PARAMS = [
     { g: 'Geral', nome: 'ano', desc: 'Ano de faturamento (fase da Reforma Tributária)', tipo: 'int', padrao: 2027 },
-    { g: 'Geral', nome: 'dsr_uteis', desc: 'DSR: dias úteis no mês', tipo: 'num', padrao: 25, nota: 'DSR do adicional noturno = adicional ÷ dias úteis × domingos e feriados (Lei 605/1949; Súmula 60 do TST).' },
+    { g: 'Geral', nome: 'dsr_uteis', desc: 'DSR: dias úteis no mês', tipo: 'num', padrao: 25, nota: 'DSR do adicional noturno e das horas extras = valor ÷ dias úteis × domingos e feriados (Lei 605/1949; Súmula 60 do TST).' },
     { g: 'Geral', nome: 'dsr_descanso', desc: 'DSR: domingos e feriados no mês', tipo: 'num', padrao: 5 },
     { g: 'Geral', nome: 'jornada', desc: 'Jornada para cálculo de horas extras (divisor do valor-hora)', tipo: 'jornada', padrao: 192, nota: 'Valor-hora = (salário + adicional) ÷ jornada.' },
 
@@ -219,15 +219,16 @@
       if (c.he.sim && Number(c.he.horas)) {
         rem.push(Lc(k + '_he', cod + '.4', `Horas extras: ${n(c.he.horas)} h com ${pctTxt(c.he.pct)} — ${nome}`, k + '.qtd',
           `(${base})/jornada*(1+${pctTxt(c.he.pct)})*${n(c.he.horas)}`, 'qtd*valor'));
+        rem.push(Lc(k + '_he_dsr', cod + '.5', `DSR sobre as horas extras — ${nome}`, k + '.qtd', `${k}_he.valor/dsr_uteis*dsr_descanso`, 'qtd*valor'));
       }
       // hora extra 50% intrajornada: padrão 30 min por dia trabalhado na escala; horas informadas substituem o padrão
       const hIntra = c.intra.horas == null || c.intra.horas === '' ? `0,5*${dias}` : n(c.intra.horas);
       if (!(c.intra.horas != null && c.intra.horas !== '' && !Number(c.intra.horas))) {
-        rem.push(Lc(k + '_intra', cod + '.5', `Hora extra 50% intrajornada (${c.intra.horas == null || c.intra.horas === '' ? '30 min por dia da escala' : n(c.intra.horas) + ' h/mês'}) — ${nome}`, k + '.qtd',
+        rem.push(Lc(k + '_intra', cod + '.6', `Hora extra 50% intrajornada (${c.intra.horas == null || c.intra.horas === '' ? '30 min por dia da escala' : n(c.intra.horas) + ' h/mês'}) — ${nome}`, k + '.qtd',
           `(${base})/jornada*1,5*${hIntra}`, 'qtd*valor'));
       }
       c.outros.filter(o => rot(o.nome) || Number(o.valor)).forEach((o, j) => {
-        rem.push(Lc(`${k}_o${j + 1}`, `${cod}.${6 + j}`, `${rot(o.nome) || 'Outro adicional'} — ${nome}`, k + '.qtd', n(o.valor), 'qtd*valor'));
+        rem.push(Lc(`${k}_o${j + 1}`, `${cod}.${7 + j}`, `${rot(o.nome) || 'Outro adicional'} — ${nome}`, k + '.qtd', n(o.valor), 'qtd*valor'));
       });
     });
     if (!rem.length) rem.push(L('c1', 'A', 'Cargo (preencha a Parte I)', '0', '0', 'qtd*valor', { principal: true }));
