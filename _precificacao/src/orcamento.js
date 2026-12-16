@@ -133,7 +133,7 @@
       regime,
       meta: { empresa: '', cliente: '', servico: '', local: '', data: agora.slice(0, 10), validadeDias: 30, observacoes: '' },
       cargos: [novoCargo()],
-      beneficios: { vt: 0, va: 0, cesta: 0, seguro: 0, plano: 0, agf: 0, ppr: 0, outros: [] },
+      beneficios: { vt: 0, vt_desc_pct: 0.06, va: 0, va_desc_tipo: 'pct', va_desc: 0, cesta: 0, seguro: 0, plano: 0, agf: 0, ppr: 0, outros: [] },
       insumos: [],
       params: paramsPadrao(regime),
     };
@@ -150,7 +150,7 @@
       c.outros = Array.isArray(c.outros) ? c.outros : [];
       if (!ESCALAS.includes(c.escala)) c.escala = '12x36';
     });
-    d.beneficios = Object.assign({ vt: 0, va: 0, cesta: 0, seguro: 0, plano: 0, agf: 0, ppr: 0, outros: [] }, d.beneficios || {});
+    d.beneficios = Object.assign({ vt: 0, vt_desc_pct: 0.06, va: 0, va_desc_tipo: 'pct', va_desc: 0, cesta: 0, seguro: 0, plano: 0, agf: 0, ppr: 0, outros: [] }, d.beneficios || {});
     d.beneficios.outros = Array.isArray(d.beneficios.outros) ? d.beneficios.outros : [];
     d.insumos = Array.isArray(d.insumos) ? d.insumos : [];
     d.params = Object.assign(paramsPadrao(d.regime), d.params || {});
@@ -216,7 +216,13 @@
     const b = d.beneficios;
     const ben = [
       L('vale_transporte', 'A', 'Vale-transporte (2 passagens × dias da escala)', '2*dias_func', n(b.vt), 'qtd*valor', { colQtdTxt: 'passagens' }),
+      // custeio do empregado: 6% do salário-base, limitado ao VT que ele recebe (Lei 7.418/1985, art. 4º, par. único)
+      L('desc_vt', 'A.1', `Desconto do empregado no VT (${pctTxt(b.vt_desc_pct)} do salário, limitado ao VT)`, '', pctTxt(b.vt_desc_pct),
+        cargos.length ? '-SOMA(' + cargos.map(({ c, k }) => `${k}.qtd*MIN(valor*${k}.valor;2*vale_transporte.valor*${nomeEscala(c.escala)})`).join(';') + ')' : '0', PCT),
       L('auxilio_alimentacao', 'B', 'Auxílio-alimentação (valor diário × dias da escala)', 'dias_func', n(b.va), 'qtd*valor', { colQtdTxt: 'dias' }),
+      b.va_desc_tipo === 'dia'
+        ? L('desc_va', 'B.1', 'Desconto do empregado na alimentação (valor por dia, limitado ao auxílio)', 'dias_func', n(b.va_desc), '-MIN(qtd*valor;auxilio_alimentacao)')
+        : L('desc_va', 'B.1', `Desconto do empregado na alimentação (${pctTxt(b.va_desc)} do auxílio)`, '', pctTxt(b.va_desc), '-MIN(valor;1)*auxilio_alimentacao', PCT),
       L('cesta_basica', 'C', 'Cesta básica', 'funcionarios', n(b.cesta), 'qtd*valor'),
       L('seguro_vida', 'D', 'Seguro de vida', 'funcionarios', n(b.seguro), 'qtd*valor'),
       L('plano_saude', 'E', 'Plano de saúde', 'funcionarios', n(b.plano), 'qtd*valor'),

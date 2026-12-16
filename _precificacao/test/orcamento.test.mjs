@@ -40,6 +40,8 @@ test('Parte II: VT = passagem × 2 × dias da escala (31 dias); PPR ÷ 12; por f
   const c = E.calcular(O.gerar(exemplo('simples')));
   perto(c.valor('vale_transporte'), 4.2 * 2 * (4 * 16 + 1 * 23));
   perto(c.valor('auxilio_alimentacao'), 20.61 * (4 * 16 + 1 * 23));   // valor diário × dias da escala
+  // desconto do VT: 6% do salário, limitado ao VT de cada funcionário
+  perto(c.valor('desc_vt'), -(4 * Math.min(0.06 * 1681.71, 4.2 * 2 * 16) + 1 * Math.min(0.06 * 1681.71, 4.2 * 2 * 23)));
   perto(c.valor('cesta_basica'), 5 * 123.82);
   perto(c.valor('ppr'), 5 * 290.5 / 12);
   perto(c.valor('ben_o1'), 5 * 200);
@@ -71,7 +73,7 @@ test('orçamento novo, vazio, calcula sem erro', () => {
   }
 });
 
-// Avalia as fórmulas do Excel gerado (subconjunto usado: + - * / ^ %, comparações, SUM, IF, AND)
+// Avalia as fórmulas do Excel gerado (subconjunto usado: + - * / ^ %, comparações, SUM, IF, AND, MIN, MAX)
 function avaliarPlanilha(arquivos) {
   const folhas = {};
   for (const [nome, i] of [['Orçamento', 1], ['Parâmetros', 2]]) {
@@ -97,8 +99,8 @@ function avaliarPlanilha(arquivos) {
         .replace(/(?<![A-Za-z'])([A-E])(\d+)(?![\d(])/g, (_, a, r) => `V('${folha}','${a}${r}')`)
         .replace(/(\d+(?:\.\d+)?)%/g, '($1/100)')
         .replace(/<>/g, '!=').replace(/([^<>!=])=(?!=)/g, '$1==').replace(/\^/g, '**');
-      v = Function('V', 'SUM', 'IF', 'AND', 'return ' + js)(
-        (f, r) => valor(f, r), (...a) => a.reduce((s, x) => s + x, 0), (c2, a, b) => (c2 ? a : b), (...a) => (a.every(Boolean) ? 1 : 0));
+      v = Function('V', 'SUM', 'IF', 'AND', 'MIN', 'MAX', 'return ' + js)(
+        (f, r) => valor(f, r), (...a) => a.reduce((s, x) => s + x, 0), (c2, a, b) => (c2 ? a : b), (...a) => (a.every(Boolean) ? 1 : 0), Math.min, Math.max);
     } else if (c && c.v != null) v = c.v;
     memo.set(k, v);
     return v;
@@ -135,4 +137,20 @@ test('Excel: pacote zip válido (assinaturas e CRC)', () => {
   assert.equal(dv.getUint32(z.length - 22, true), 0x06054b50);
   assert.equal(dv.getUint16(z.length - 22 + 10, true), 7);
   assert.equal(X.crc32(new TextEncoder().encode('123456789')), 0xCBF43926);
+});
+
+test('Descontos do empregado: VT limitado ao valor do VT; alimentação em % ou por dia', () => {
+  const d = exemplo('simples');
+  d.beneficios.vt = 2;                                   // VT baixo: 2 × 2 × 16 = 64 < 6% do salário
+  let c = E.calcular(O.gerar(d));
+  perto(c.valor('desc_vt'), -(4 * 64 + 1 * Math.min(0.06 * 1681.71, 2 * 2 * 23)));
+  d.beneficios.va_desc_tipo = 'pct'; d.beneficios.va_desc = 0.2;
+  c = E.calcular(O.gerar(d));
+  perto(c.valor('desc_va'), -0.2 * 20.61 * 87);
+  d.beneficios.va_desc_tipo = 'dia'; d.beneficios.va_desc = 1.5;
+  c = E.calcular(O.gerar(d));
+  perto(c.valor('desc_va'), -1.5 * 87);
+  d.beneficios.va_desc = 50;                             // não passa do auxílio
+  perto(E.calcular(O.gerar(d)).valor('desc_va'), -20.61 * 87);
+  assert.deepEqual(E.calcular(O.gerar(d)).problemas, []);
 });

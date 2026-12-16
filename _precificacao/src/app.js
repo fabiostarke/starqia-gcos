@@ -273,19 +273,24 @@
   }
 
   function parteII() {
-    const p = atual().params;
+    const p = atual().params, b = atual().beneficios;
     const dias = O.ESCALAS.map(e => e + ' = ' + numBR(p['dias_' + e.replace('x', '_')]) + ' dias').join(' · ');
     return h('section', { class: 'cartao' },
       h('h2', null, 'II — Benefícios', h('small', { text: 'valores mensais por funcionário' })),
       h('div', { class: 'grade g3' },
         rotulo('Vale-transporte: valor de 1 passagem (R$)', campo('beneficios.vt', 'moeda')),
+        rotulo('Desconto do empregado (% do salário)', campo('beneficios.vt_desc_pct', 'pct')),
+        h('div', { class: 'campo' }, h('span', { class: 'rot', text: 'Desconto no VT' }), h('b', { class: 'valor-fixo', dataVal: 'desc_vt', text: moeda(val('desc_vt')) })),
         rotulo('Auxílio-alimentação: valor diário (R$)', campo('beneficios.va', 'moeda')),
+        rotulo('Desconto do empregado na alimentação', escolha('beneficios.va_desc_tipo', [['pct', '% do auxílio'], ['dia', 'R$ por dia']], { dataRedesenha: '1' })),
+        b.va_desc_tipo === 'dia' ? rotulo('Desconto por dia (R$)', campo('beneficios.va_desc', 'moeda')) : rotulo('Desconto (% do auxílio)', campo('beneficios.va_desc', 'pct'))),
+      h('div', { class: 'grade g3 sep' },
         rotulo('Cesta básica (mensal)', campo('beneficios.cesta', 'moeda')),
         rotulo('Seguro de vida (mensal)', campo('beneficios.seguro', 'moeda')),
         rotulo('Plano de saúde (mensal)', campo('beneficios.plano', 'moeda')),
         rotulo('AGF / benefício sindical (mensal)', campo('beneficios.agf', 'moeda')),
         rotulo('PPR — valor do ano (dividido por 12)', campo('beneficios.ppr', 'moeda'))),
-      h('p', { class: 'dica', text: 'Vale-transporte = passagem × 2 (ida e volta) × dias da escala. Auxílio-alimentação = valor diário × dias da escala. Dias no mês de 31 dias: ' + dias + '.' }),
+      h('p', { class: 'dica', text: 'Vale-transporte = passagem × 2 (ida e volta) × dias da escala. Auxílio-alimentação = valor diário × dias da escala. Dias no mês de 31 dias: ' + dias + '. O desconto do VT é calculado por cargo e não passa do valor do VT de cada funcionário.' }),
       listaOutros('beneficios.outros', 'Outros benefícios (valor mensal por funcionário)', 'Nome (ex.: Vale-refeição)', '+ outro benefício'),
       h('div', { class: 'subtotal' }, 'Total de benefícios: ', h('b', { dataVal: 'BENEFICIOS', text: moeda(val('BENEFICIOS')) })));
   }
